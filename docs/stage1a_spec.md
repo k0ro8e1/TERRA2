@@ -170,7 +170,7 @@ Each lord-tenant tie has a **status** and a **dues fixity**.
 
   κ_i = logistic(a0 + a1(1 − σ_i) + a2·p_c,i + a3·d_i), with a1, a2, a3 ≥ 0 (4 fr).
 
-  - σ_i is the share of the basket from non-market access, as a lagged fixed point.
+  - σ_i is the share of the basket from non-market access (defined below).
   - **p_c,i is local:** the share of market-allocated farmland within lattice radius r_pc of household i's **home cell** (r_pc struct; RV-4, R2-N5, R2-N16). Computed annually by a summed-area table.
   - d_i is the household's cash share of obligations.
 - **κ at t = 0** comes from the initial state. With no competitive leases at t = 0, p_c = 0 and d_i comes from the corner's dues mix. **κ_min** (for H3) is set per draw by a0_min = logit(κ_min*) − max_i[a1(1−σ_i) + a2·p_c,i + a3·d_i] at t = 0, with κ_min* = 0.05 (struct), so every κ_i(0) < 0.05 (R2-N6).
@@ -260,11 +260,11 @@ Each lord-tenant tie has a **status** and a **dues fixity**.
 | **L1 physical** | Grain, second good, nutrients, herd, wool and labour-days |
 | **L2 fund time** | Engaged, structural idle (including fallow) and slack, per plot, ox and household and per sub-window. Maintenance m0 + m1·hours. **Idle-time part of N4 [U]** (RV-6) |
 | **L3 claims** | Dues, rents and arrears, both sides at face value. Provision = arrears × the ev prior default rate (struct-sourced). Net-worth check: **land is valued at capitalised competitive rent where any competitive lease exists in the lattice radius; elsewhere it is carried in physical units and excluded from the UA total, with the exclusion reported** (RV guess 14). When a plot enters the valued set, the jump is booked as a **revaluation** line so the identity holds (R2-N11) |
-
-Tolerance is **relative** to the gross flows of the step (R2-N11).
 | **L4 population** | Tilly identity per category (serf, customary, free, leaseholder, landless, servant (HH), lord). ε and ψ recorded |
 | **L5 coupling** | Physical × UA prices = book settlements per session |
-| **L6 net energy** | Soft limit on extraction |
+| **L6 net energy** | Soft limit on extraction. Overdraw comes out of seed, then herd, then basket, in that order |
+
+Tolerance is **relative** to the gross flows of the step (R2-N11).
 
 ---
 
@@ -494,7 +494,8 @@ Repository **`k0ro8e1/TERRA2`** (user decision 28 Nov), package `terra2/` inside
 |---|---|
 | `register.py` | fr, ev, struct and diag records, with value, prior, source, stage, Y/R and affected patterns. It **generates the counts**, including the effective count. A lint fails on any bare literal outside the register |
 | `state.py` | Structure-of-arrays state on a plot lattice; numba-ready |
-| `ledgers.py` | — |
+| `ledgers.py` | L1-L6 with relative tolerance |
+| `_jit.py` | numba decorator with a plain-Python fallback |
 | `soil.py`, `herd.py`, `weather.py`, `plague.py` | — |
 | `demography.py` / `demography_hh.py` | — |
 | `tenure.py` | Status, fixity and rule records |
