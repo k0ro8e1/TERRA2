@@ -1,0 +1,982 @@
+"""TERRA v2 Stage 1a model: world building and the annual cycle (spec v1.2 §1).
+
+Year t runs Q4 (winter sowing) → Q1 (slack) → Q2 (spring sowing, fallow ploughing) → Q3 (harvest), then the
+Michaelmas annual step. Markets, labour sessions, consumption and dues settlement are quarterly; soil, herd,
+demography, κ, lords and tenure are annual (two clocks, §1.1).
+
+Institutions (lords, tenure, leases, resistance, enclosure, κ) live in ``institutions.py`` and are called
+from here. All numbers with model meaning come from the register (``self.p``) or ``CONST``.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from types import SimpleNamespace
+
+import numpy as np
+
+from .register import CONST, build_stage1a
+from .state import (Households, Plots, Lords, rng_streams, NO_HOLDER,
+                    USE_ARABLE, USE_PASTURE, USE_WASTE,
+                    ST_SERF, ST_CUSTOMARY, ST_FREE, ST_DEMESNE, ST_LEASE_NEG, ST_LEASE_COMP, ST_VACANT,
+                    FIX_FIXED, FIX_ARBITRARY, RULE_SUB, RULE_COERCED, RULE_COMP,
+                    CAT_SERF, CAT_CUSTOMARY, CAT_FREE, CAT_LEASE, CAT_LANDLESS, POP_CATEGORIES)
+from .ledgers import Ledgers
+from . import institutions as inst
+from . import market as mkt
+
+EPS = CONST["eps"]
+Q = CONST["quarters"]
+SW = CONST["subwindows"]
+A2H = CONST["acres_per_ha"]
+H2A = CONST["ha_per_acre"]
+Q4, Q1, Q2, Q3 = CONST["Q4"], CONST["Q1"], CONST["Q2"], CONST["Q3"]
+QUARTER_ORDER = (Q4, Q1, Q2, Q3)
+
+
+@dataclass
+class Config:
+    """Experiment switches (spec §4). Defaults give the arm-(L) English-type baseline."""
+    arm: str = "L"                 # "none" (1a.2: no lords), "0", "L", "a", "d", "ad"
+    corner: str = "en"             # "en" or "fr"
+    n_hh: int = CONST["n_hh_default"]
+    years: int = CONST["years_default"]
+    seed: int = 0
+    market_live: bool = True       # False = 1a.2 stub (posted prices never move)
+    plague: bool = True
+    soil_frozen: bool = False      # H6, SI
+    herd_feed_link: bool = True    # N10 switch-off
+    null: str = ""                 # "", "N1", "N1b", "N2"
+    freeze_sigma: bool = False     # H3 mediator
+    freeze_pc: bool = False        # H3 mediator
+    kappa_min: bool = False        # H3 start
+    equalise: bool = False         # H4 switch-off: tenure, demesne and fixity equalised across corners
+    stocks_unlimited: bool = False # H8 null
+    force_failure_year: int = -1   # N10 unit check
+    extraction_mult: float = 1.0   # F2 unit check
+    overrides: dict = field(default_factory=dict)
+    record_hh: bool = False
+    burn_in: bool = True
+
+
+def _bisect(f, lo, hi, iters):
+    for _ in range(iters):
+        mid = (lo + hi) * 0.5
+        fm = f(mid)
+        lo = np.where(fm > 0, mid, lo)
+        hi = np.where(fm > 0, hi, mid)
+    return (lo + hi) * 0.5
+
+
+class Model:
+    def __init__(self, cfg: Config, register=None):
+        self.cfg = cfg
+        self.R = register or build_stage1a()
+        vals = {n: p.value for n, p in self.R.params.items()}
+        vals.update(cfg.overrides)
+        self.p = SimpleNamespace(**vals)
+        self.rng = rng_streams(cfg.seed)
+        self.lords_on = cfg.arm != "none"
+        self.year = 0
+        self.L = Ledgers()
+        self.events = []
+        self._build_world()
+        self.rec = {k: [] for k in self.RECORD_KEYS}
+        self.arm_now = cfg.arm
+        if cfg.burn_in and self.p.burn_in_years > 0:
+            self._burn_in()
+
+    # ------------------------------------------------------------------ helpers
+    def _corner(self, key):
+        return getattr(self.p, self.R.corners[self.cfg.corner][key])
+
+    def lo_hi(self, name):
+        q = self.R.get(name)
+        return q.lo, q.hi
+
+    def ysat(self, N):
+        return N / (N + self.p.K_N)
+
+    # ------------------------------------------------------------------ world building
+    def _build_world(self):
+        p, rng, cfg = self.p, self.rng["init"], self.cfg
+        nh = cfg.n_hh
+        # holdings at t = 0 ------------------------------------------------------------------
+        landless = rng.random(nh) < p.landless_share0
+        holders = np.flatnonzero(~landless)
+        demesne = self._corner("demesne") if self.lords_on else 0.0
+        customary = self._corner("customary") if self.lords_on else 0.0
+        if cfg.equalise and self.lords_on:   # H4 switch-off: both corners take the mean of the two
+            demesne = (p.demesne_en + p.demesne_fr) * 0.5
+            customary = (p.villein_en + p.cens_fr) * 0.5
+        free_share_land = max(1.0 - demesne - customary, 0.0)
+        tenant_land = customary + free_share_land
+        p_cust_holder = customary / tenant_land if tenant_land > 0 else 0.0
+        is_cust = rng.random(holders.size) < p_cust_holder if self.lords_on else np.zeros(holders.size, bool)
+        # holding size classes (Kanzaka via SRC-D): large ≥ virgate, mid ½-1 virgate, small < ½
+        v = p.virgate_acres
+        u = rng.random(holders.size)
+        lg = np.where(is_cust, p.villein_large, p.free_large)
+        md = np.where(is_cust, p.villein_mid, p.free_mid)
+        acres = np.where(u < lg, v * (1.0 + rng.random(holders.size) * 0.5),
+                         np.where(u < lg + md, v * (0.5 + rng.random(holders.size) * 0.5),
+                                  v * 0.5 * rng.random(holders.size)))
+        acres = np.maximum(acres, p.min_holding_acres)
+        A_hh = acres.sum()
+        A_total = A_hh / max(1.0 - demesne, EPS)
+        n_plots_target = int(p.plots_per_hh * nh)
+        plot_size = A_total / n_plots_target
+        k_plots = np.maximum(1, np.rint(acres / plot_size)).astype(np.int64)
+        n_dem = int(np.rint(A_total * demesne / plot_size)) if self.lords_on else 0
+        n_settled = int(k_plots.sum()) + n_dem
+        n_front = int(np.rint(p.frontier_share * n_settled)) if self.lords_on else 0
+        n_plots = n_settled + n_front
+        side = int(np.ceil(np.sqrt(n_plots)))
+        P = Plots.empty(n_plots, side)
+        self.side = side
+        # estates: Voronoi cells around lord seeds on the settled part of the lattice ----------
+        n_l = max(1, int(np.rint(nh * p.lords_per_100hh / CONST["per_100"]))) if self.lords_on else 1
+        self.n_lords = n_l
+        cells = np.arange(n_settled)
+        cx, cy = cells % side, cells // side
+        seeds = rng.choice(n_settled, n_l, replace=False)
+        sx, sy = seeds % side, seeds // side
+        d2 = (cx[:, None] - sx[None, :]) ** 2 + (cy[:, None] - sy[None, :]) ** 2
+        est = d2.argmin(axis=1)
+        dist = d2[np.arange(n_settled), est]
+        order = np.lexsort((dist, est))
+        # quality and use
+        q = rng.random(n_plots)
+        quality = np.where(q < p.quality_share_q1, 0, np.where(q < 1.0 - p.quality_share_q3, 1, 2))
+        P.quality[:] = quality
+        P.area[:] = plot_size
+        P.estate[:n_settled] = est
+        P.estate[n_settled:] = rng.integers(0, n_l, n_front) if n_front else 0
+        P.use[:] = np.where(rng.random(n_plots) < p.arable_share, USE_ARABLE, USE_PASTURE)
+        if n_front:
+            P.use[n_settled:] = USE_WASTE
+            P.quality[n_settled:] = 0
+        # assign plots: per estate, demesne first (nearest the manor), then holders in order
+        hh_order = rng.permutation(holders.size)
+        dem_quota = np.bincount(est, minlength=n_l) * (n_dem / max(n_settled, 1))
+        ptr_h, slot = 0, 0
+        holder_of = np.full(n_plots, NO_HOLDER, dtype=np.int64)
+        is_dem = np.zeros(n_plots, dtype=bool)
+        cust_of_plot = np.zeros(n_plots, dtype=bool)
+        e_bounds = np.searchsorted(est[order], np.arange(n_l + 1))
+        remaining = list(np.repeat(hh_order, k_plots[hh_order]))
+        rem_i = 0
+        for e in range(n_l):
+            idx = order[e_bounds[e]:e_bounds[e + 1]]
+            nd = int(np.rint(dem_quota[e]))
+            is_dem[idx[:nd]] = True
+            for c in idx[nd:]:
+                if rem_i < len(remaining):
+                    j = remaining[rem_i]
+                    holder_of[c] = holders[j]
+                    cust_of_plot[c] = is_cust[j]
+                    rem_i += 1
+                else:
+                    is_dem[c] = True
+        # households --------------------------------------------------------------------------
+        H = Households(int(nh * CONST["quarters"]))
+        idx = H.add(nh)
+        H.adults[idx] = 2
+        H.children[idx] = rng.poisson(p.init_children, nh)
+        H.cands[idx] = rng.poisson(p.init_candidates, nh)
+        H.formed[idx] = -rng.integers(0, int(p.fecund_end_age - p.marr_age_peasant) + 1, nh)
+        H.cover[idx] = 1.0
+        H.kappa[idx] = 0.0
+        H.fec_until[idx] = H.formed[idx] + int(p.fecund_end_age - p.marr_age_peasant)
+        self.H = H
+        P.holder[:] = holder_of
+        if self.lords_on:
+            serf_share = self._corner("labour_service")
+            u2 = rng.random(n_plots)
+            P.status[:] = np.where(is_dem, ST_DEMESNE,
+                                   np.where(holder_of == NO_HOLDER, ST_VACANT,
+                                            np.where(cust_of_plot, np.where(u2 < serf_share, ST_SERF, ST_CUSTOMARY),
+                                                     ST_FREE)))
+            if cfg.corner == "en" and not cfg.equalise:
+                arb = rng.random(n_plots) < p.arbitrary_share_en
+                P.fixity[:] = np.where((P.status == ST_SERF) | ((P.status == ST_CUSTOMARY) & arb),
+                                       FIX_ARBITRARY, FIX_FIXED)
+            elif cfg.equalise:
+                arb = rng.random(n_plots) < p.arbitrary_share_en * 0.5
+                P.fixity[:] = np.where(((P.status == ST_SERF) | (P.status == ST_CUSTOMARY)) & arb,
+                                       FIX_ARBITRARY, FIX_FIXED)
+        else:
+            P.status[:] = np.where(holder_of == NO_HOLDER, ST_VACANT, ST_FREE)
+        if n_front:
+            P.status[n_settled:] = ST_VACANT
+            P.holder[n_settled:] = NO_HOLDER
+        self.n_settled = n_settled
+        self.P = P
+        # home cells: first plot of each holder; landless get a random settled cell
+        first = np.full(H.cap, -1, dtype=np.int64)
+        hp = np.flatnonzero(P.holder >= 0)
+        first[P.holder[hp[::-1]]] = P.cell[hp[::-1]]
+        H.home[idx] = np.where(first[idx] >= 0, first[idx], rng.integers(0, n_settled, nh))
+        # soil at its rotation steady state ----------------------------------------------------
+        self.N_eq = self._soil_equilibrium()
+        P.N[:] = self.N_eq[P.quality]
+        # prices and wages ---------------------------------------------------------------------
+        self.work_days_year = p.days_per_subwindow * SW * len((Q4, Q2, Q3)) + p.days_slack_quarter
+        family_ae = 2 + p.child_ae * p.init_children
+        self.w0 = p.basket_grain * family_ae / self.work_days_year
+        self.pg, self.pc = 1.0, p.second_good_labour * self.w0
+        self.wg_weight = 1.0 - p.second_good_share
+        self.wc_weight = p.second_good_share / self.pc
+        self.wage = self.w0
+        self.P_level, self.pi_regime = 1.0, 0
+        # herd at target ----------------------------------------------------------------------
+        self._annual_aggregates()
+        H.oxen[idx] = self.ox_target[idx]
+        H.sheep[idx] = self.sheep_cap[idx]
+        H.grain[idx] = p.basket_grain * self._ae(idx) * p.reserve_subsistence + self.seed_need[idx]
+        # lords and dues -----------------------------------------------------------------------
+        self.Lr = Lords.empty(n_l)
+        self.Lr.oxen = np.zeros(n_l)
+        self.Lr.sheep = np.zeros(n_l)
+        self.Lr.wool = np.zeros(n_l)
+        self.Lr.cloth = np.zeros(n_l)
+        self.Lr.hired_days = np.zeros(n_l)
+        self.Lr.service_days = np.zeros(n_l)
+        self.S_v0 = p.S_v0
+        self.S_v = np.full(n_l, p.S_v0)
+        self.C_l = p.C_l
+        if self.lords_on:
+            inst.init_lords(self)
+        # weather and plague state ----------------------------------------------------------
+        self.z = 0.0
+        self.bad = False
+        self.fail_prev = False
+        self.p_bad = self._p_bad()
+        self.ysp = -1                                   # no plague before the first pandemic (SRC-D §2)
+        self.pop0 = float(H.persons().sum())
+        self.hh_cat_prev = np.zeros(H.cap, dtype=np.int64)
+        self._recategorise()
+        self.L.population.open(self._pop_by_cat())
+        inst.init_kappa(self)
+
+    def _burn_in(self):
+        """Run the world forward under arm-(0) rules with plague off, so that household structure, soil and
+        prices start from the regime's own state rather than from the t = 0 draw (spec §1.1, R2-H10)."""
+        plague = self.cfg.plague
+        self.cfg.plague = False
+        self.arm_now = "0" if self.lords_on else "none"
+        for _ in range(int(self.p.burn_in_years)):
+            self.step()
+        self.cfg.plague = plague
+        self.arm_now = self.cfg.arm
+        self.year = 0
+        self.events = []
+        self.rec = {k: [] for k in self.RECORD_KEYS}
+        self.pop0 = float(self.H.persons()[self.H.alive[: self.H.n]].sum())
+        self.pending_niche = np.zeros(0, dtype=np.int64)
+        self.pending_parent = np.zeros(0, dtype=np.int64)
+        inst.after_burn_in(self)
+
+    def _soil_equilibrium(self):
+        """Steady-state available N per quality class under the rotation, with herds at target."""
+        p = self.p
+        f = p.fallow_share
+        ox_per_acre = p.oxen_per_team / p.acres_per_team
+        pasture_per_arable = (1.0 - p.arable_share) / max(p.arable_share, EPS)
+        sheep_per_acre = max(pasture_per_arable - ox_per_acre * p.pasture_per_ox, 0.0) * p.sheep_per_acre
+        manure_ha = (ox_per_acre * p.manure_N_ox + sheep_per_acre * p.manure_N_sheep) * A2H
+        inputs = (p.b_N + p.a_f * f + p.a_l * p.legume_share_spring * (1.0 - f) * (1.0 - p.winter_share)
+                  + manure_ha)
+        ymax = np.array([p.Y_max_q1, p.Y_max_q2, p.Y_max_q3]) * p.peasant_yield_ratio
+        loss, K = p.leach + p.erosion, p.K_N
+
+        def g(N):
+            return inputs - p.h_offtake * ymax * N / (N + K) * (1.0 - f) * A2H - loss * N
+
+        nq = ymax.size
+        return _bisect(g, np.zeros(nq), np.full(nq, inputs / max(loss, EPS) + K), CONST["bisect_iter"])
+
+    def _p_bad(self):
+        p = self.p
+        target = p.weather_runs_per_century / CONST["years_per_century"]
+        f = lambda x: target - x * (x + p.weather_fail_persist) ** 2
+        return float(_bisect(lambda x: np.asarray(f(x)), np.zeros(1), np.ones(1) * 0.5, CONST["bisect_iter"])[0])
+
+    # ------------------------------------------------------------------ aggregates
+    def _ae(self, idx):
+        H = self.H
+        return H.adults[idx] + H.cands[idx] + H.celibs[idx] + self.p.child_ae * H.children[idx]
+
+    def _workers(self, idx):
+        H = self.H
+        return H.adults[idx] + H.cands[idx] + H.celibs[idx] + self.p.child_work * H.children[idx]
+
+    def _rotation(self):
+        """Per arable plot: 0 fallow, 1 winter, 2 spring, for this year."""
+        p, P, y = self.p, self.P, self.year
+        k = max(2, int(np.rint(1.0 / max(p.fallow_share, EPS))))
+        i = np.arange(P.n)
+        fal = ((i + y) % k) == 0
+        u = (i * CONST["phi1"] + y * CONST["phi2"]) % 1.0
+        rot = np.where(fal, 0, np.where(u < p.winter_share, 1, 2))
+        return np.where(P.use == USE_ARABLE, rot, -1)
+
+    def _annual_aggregates(self):
+        """Areas by use and crop for every household and every lord (demesne)."""
+        P, H, p = self.P, self.H, self.p
+        self.rot = self._rotation()
+        if hasattr(self, "mine"):
+            self.rot = np.where((self.rot == 0) & self.mine, 2, self.rot)
+        hold = P.holder >= 0
+        hi = np.where(hold, P.holder, 0)
+        cap = H.cap
+        A = P.area * hold
+        self.A_win = np.bincount(hi, A * (self.rot == 1), cap)
+        self.A_spr = np.bincount(hi, A * (self.rot == 2), cap)
+        self.A_fal = np.bincount(hi, A * (self.rot == 0), cap)
+        self.A_ara = self.A_win + self.A_spr + self.A_fal
+        self.A_pas = np.bincount(hi, A * (P.use == USE_PASTURE), cap)
+        dem = (P.status == ST_DEMESNE)
+        nl = max(self.n_lords, 1)
+        Ad = P.area * dem
+        self.D_win = np.bincount(P.estate, Ad * (self.rot == 1), nl)
+        self.D_spr = np.bincount(P.estate, Ad * (self.rot == 2), nl)
+        self.D_fal = np.bincount(P.estate, Ad * (self.rot == 0), nl)
+        self.D_ara = self.D_win + self.D_spr + self.D_fal
+        self.D_pas = np.bincount(P.estate, Ad * (P.use == USE_PASTURE), nl)
+        self.ox_target = self.A_ara * p.oxen_per_team / p.acres_per_team
+        cap_ox = self.A_pas / p.pasture_per_ox
+        self.ox_target = np.minimum(self.ox_target, cap_ox + self.A_fal / p.pasture_per_ox)
+        self.sheep_cap = np.maximum(self.A_pas - self.ox_target * p.pasture_per_ox, 0.0) * p.sheep_per_acre
+        self.seed_need = (self.A_win + self.A_spr) * p.seed_per_acre
+
+    # ------------------------------------------------------------------ weather and plague
+    def _weather(self):
+        p, rng = self.p, self.rng["weather"]
+        sig = p.weather_cv
+        sr = sig * np.sqrt(1.0 - p.weather_local_share)
+        sl = sig * np.sqrt(p.weather_local_share)
+        rho = p.weather_ar1
+        self.z = rho * self.z + np.sqrt(1.0 - rho * rho) * rng.standard_normal()
+        pb = self.p_bad + (p.weather_fail_persist if self.fail_prev else 0.0)
+        self.bad = rng.random() < pb
+        W = np.exp(sr * self.z - sr * sr * 0.5) * (p.bad_weather_mult if self.bad else 1.0)
+        if self.year == self.cfg.force_failure_year:
+            W = W * 0.5
+        self.fail_prev = self.bad
+        self.W_reg = W
+        n = self.H.cap
+        self.W_hh = W * np.exp(sl * rng.standard_normal(n) - sl * sl * 0.5)
+        self.W_lord = W * np.ones(max(self.n_lords, 1))
+
+    def _plague_draw(self):
+        if not self.cfg.plague:
+            return 0.0
+        p, rng = self.p, self.rng["plague"]
+        if self.ysp >= 0:
+            self.ysp += 1
+        if rng.random() < p.pandemic_hazard:
+            lo, hi = self.lo_hi("pandemic_mort")
+            self.ysp = 0
+            m = rng.uniform(lo, hi)
+            self.events.append((self.year, "pandemic", m))
+            return m
+        span = p.plague_quiet_after
+        if self.ysp < 0:
+            return 0.0
+        if self.ysp < span:
+            hz = p.recur_hazard + (p.quiet_hazard - p.recur_hazard) * (self.ysp / span)
+            med, (lo, hi) = p.recur_mort, self.lo_hi("recur_mort")
+        else:
+            hz = p.quiet_hazard
+            med, (lo, hi) = p.quiet_mort, self.lo_hi("quiet_mort")
+        if rng.random() < hz:
+            s = np.log(hi / lo) / (2 * CONST["z90"])
+            m = float(min(med * np.exp(s * rng.standard_normal()), hi))
+            self.events.append((self.year, "plague", m))
+            return m
+        return 0.0
+
+    # ------------------------------------------------------------------ the year
+    RECORD_KEYS = ("year", "pop", "hh", "landless_share", "mkt_land", "wage_share", "pg_nom", "pc_nom",
+                   "wage_nom", "wage_real", "rent_acre", "rent_wage", "output_pc", "N_mean", "oxen", "sheep",
+                   "kappa_mean", "comp_share", "W", "plague", "P_level", "yield_acre", "dues_share",
+                   "holdings_lt_hstar", "holdings_ge_18", "colonised", "subdivided", "S_v", "F_mean",
+                   "flights", "bindings", "withholds", "conversions", "exits", "leases_comp", "sown_area",
+                   "missed", "labour_used_share", "byemp_days", "celibacy", "hh_size")
+
+    def run(self, years=None):
+        years = years or self.cfg.years
+        for _ in range(years):
+            self.step()
+            if not self.viable_now():
+                break
+        return self
+
+    def viable_now(self):
+        return self.rec["pop"][-1] > self.p.viability_floor * self.pop0 * CONST["abort_floor"]
+
+    def step(self):
+        H, p = self.H, self.p
+        H.ensure(H.n * 2 + CONST["per_100"])
+        self.L.physical.open(self._stocks())
+        self._weather()
+        self._annual_aggregates()
+        self.counters = dict(flights=0, bindings=0, withholds=0, conversions=0, exits=0, colonised=0,
+                             subdivided=0)
+        n = H.cap
+        self.consumed = np.zeros(n)
+        self.need_year = np.zeros(n)
+        self.own_days = np.zeros(n)
+        self.hired_in = np.zeros(n)
+        self.hired_out = np.zeros(n)
+        self.services_out = np.zeros(n)
+        self.harvest = np.zeros(n)
+        self.wage_bill_hh = np.zeros(n)
+        self.wage_due = np.zeros(n)
+        self.wage_bill_l = np.zeros(max(self.n_lords, 1))
+        self.lab_stats, self.trade_stats = [], []
+        self._expected_harvest()
+        self.late = {k: np.zeros(n) for k in "wsh"}
+        self.missed = {k: np.zeros(n) for k in "wsh"}
+        self.avail_days = np.zeros(n)
+        self.byemp = np.zeros(n)
+        self.Lr.hired_days[:] = 0.0
+        self.Lr.service_days[:] = 0.0
+        self.Lr.harvest = np.zeros(max(self.n_lords, 1))
+        self.dlate = {k: np.zeros(max(self.n_lords, 1)) for k in "wsh"}
+        self.dmissed = {k: np.zeros(max(self.n_lords, 1)) for k in "wsh"}
+        self.flow = dict(harvest=0.0, seed=0.0, consumed=0.0, spoiled=0.0, fodder=0.0, lord_use=0.0,
+                         culled=0.0, cloth_made=0.0, cloth_used=0.0, escheat=0.0)
+        for q in QUARTER_ORDER:
+            self.quarter = q
+            self._quarter(q)
+        self._annual()
+        self.year += 1
+
+    # ------------------------------------------------------------------ quarter
+    def _quarter(self, q):
+        H, p = self.H, self.p
+        alive = np.flatnonzero(H.alive[:H.n])
+        self.alive_idx = alive
+        if q in (Q4, Q2, Q3):
+            self._peak_work(q, alive)
+        else:
+            self._slack_work(q, alive)
+        if q == Q3:
+            mkt.goods_session(self, alive)
+            self._harvest(alive)
+            mkt.settle_harvest_wages(self, alive)
+            if self.lords_on:
+                inst.settle_obligations(self, alive)
+        if q == Q4:
+            self._sow(alive)
+        mkt.goods_session(self, alive)
+        self._consume(alive)
+        if self.lords_on:
+            inst.enforcement_quarter(self)
+        self._price_level_quarter()
+
+    def _price_level_quarter(self):
+        p, rng = self.p, self.rng["market"]
+        mu = p.pi_mu_high if self.pi_regime else p.pi_mu_quiet
+        switch = 1.0 / (p.pi_regime_years * Q)
+        if rng.random() < switch:
+            self.pi_regime = 1 - self.pi_regime
+        self.P_level *= np.exp((mu + p.pi_sd * rng.standard_normal()) / Q)
+
+    def _sow(self, alive):
+        """Seed for the year's crops is set aside when winter corn is sown (spring seed is held back)."""
+        H = self.H
+        s = np.minimum(H.grain[alive], self.seed_need[alive])
+        self.seed_short = np.ones(H.cap)
+        self.seed_short[alive] = np.where(self.seed_need[alive] > 0, s / np.maximum(self.seed_need[alive], EPS), 1.0)
+        H.grain[alive] -= s
+        self.flow["seed"] += s.sum()
+        if self.lords_on:
+            need = (self.D_win + self.D_spr) * self.p.seed_per_acre
+            s2 = np.minimum(self.Lr.grain, need)
+            self.Lr.grain -= s2
+            self.flow["seed"] += s2.sum()
+            self.D_seed_short = np.where(need > 0, s2 / np.maximum(need, EPS), 1.0)
+
+    def _task(self, q, A_win, A_spr, A_fal, A_crop, oxen):
+        """Returns (team-days of crop ploughing, person-days of crop work, person-days of other work).
+        Crop work is what the yield penalty counts; other work (fallow ploughing, tending) is done if
+        labour and oxen allow but does not enter the missed share."""
+        p = self.p
+        explicit = (1.0 / p.plough_acres_day + 1.0 / p.sow_acres_day + 1.0 / p.reap_acres_day
+                    + (p.Y_max_q2 * p.peasant_yield_ratio * 0.5) / p.thresh_bu_day)
+        rest = max(p.total_days_acre - explicit, 0.0) * A_crop / len((Q4, Q2, Q3))
+        tend = oxen * p.tending_days * CONST["days_per_year"] / Q
+        if q == Q4:
+            team = A_win / p.plough_acres_day
+            crop = team + A_win / p.sow_acres_day + rest
+            other = tend
+        elif q == Q2:
+            team = A_spr / p.plough_acres_day
+            crop = team + A_spr / p.sow_acres_day + rest
+            other = tend + p.fallow_passes * A_fal / p.plough_acres_day
+        else:
+            team = np.zeros_like(A_crop)
+            crop = A_crop / p.reap_acres_day + rest
+            other = tend
+        return team, crop, other
+
+    def _peak_work(self, q, alive):
+        """Two sub-windows. Crop work not done in sub-window 1 is late; not done in 2 is missed (§1.1).
+        Ploughing needs oxen as well as hands; the rest needs hands only, own or hired."""
+        H, p = self.H, self.p
+        nl = max(self.n_lords, 1)
+        team, need, other = self._task(q, self.A_win[alive], self.A_spr[alive], self.A_fal[alive],
+                                       self.A_win[alive] + self.A_spr[alive], H.oxen[alive])
+        dteam, dneed, dother = self._task(q, self.D_win, self.D_spr, self.D_fal, self.D_win + self.D_spr,
+                                          self.Lr.oxen)
+        cap_w = self._workers(alive) * p.days_per_subwindow
+        per_sw = p.team_days_year / (SW * CONST["plough_quarters"]) / p.oxen_per_team
+        oxen = H.oxen[alive] if self.cfg.herd_feed_link else self.ox_target[alive]
+        ox_tday, dox = oxen * per_sw, self.Lr.oxen * per_sw
+        services = inst.services_due(self, alive, q) if self.lords_on else np.zeros(alive.size)
+        coerced = H.rule[alive] == RULE_COERCED
+        compl = inst.compliance(self, alive) if self.lords_on else np.ones(alive.size)
+        hl = H.lord[alive]
+        # marginal value of a day of crop work: the yield it saves from the missed-window penalty
+        share = {Q4: self.A_win, Q2: self.A_spr}.get(q)
+        dshare = {Q4: self.D_win, Q2: self.D_spr}.get(q)
+        crop_all = np.maximum(self.A_win + self.A_spr, EPS)
+        exp_y = self.expected_harvest_hh[alive] * (share[alive] / crop_all[alive] if share is not None else 1.0)
+        dcrop = np.maximum(self.D_win + self.D_spr, EPS)
+        dexp = self.expected_harvest_l * (dshare / dcrop if dshare is not None else 1.0)
+        mv_h = p.pi_w * exp_y / np.maximum(need, EPS)
+        mv_l = p.pi_w * dexp / np.maximum(dneed, EPS)
+        rem, drem = need.copy(), dneed.copy()
+        trem, dtrem = team.copy(), dteam.copy()
+        orem, dorem = other.copy(), dother.copy()
+        done, ddone = [], []
+        svc_left = services.copy()
+
+        def feasible(r, tr, ox):
+            """Person-days of the remaining crop task that the oxen allow this sub-window."""
+            blocked = np.maximum(tr - ox, 0.0)
+            return np.maximum(r - blocked, 0.0)
+
+        for s in range(SW):
+            cap = cap_w.copy()
+            svc_first = np.where(coerced, np.minimum(svc_left, cap), 0.0) if s == 0 else np.zeros(alive.size)
+            cap -= svc_first
+            can = feasible(rem, trem, ox_tday)
+            own = np.minimum(can, cap)
+            cap -= own
+            svc_after = np.where(~coerced, np.minimum(svc_left - svc_first, cap), 0.0)
+            cap -= svc_after
+            svc_d = svc_first + svc_after
+            svc_left -= svc_d
+            oth = np.minimum(orem, cap)
+            cap -= oth
+            orem -= oth
+            hh_def = np.maximum(can - own, 0.0)
+            svc_by_lord = np.bincount(hl, svc_d * compl, nl) if self.lords_on else np.zeros(nl)
+            dcan = feasible(drem, dtrem, dox)
+            dserv = np.minimum(svc_by_lord, dcan)
+            d_def = np.maximum(dcan - dserv, 0.0) + dorem
+            hired_hh, hired_l, supplied = mkt.labour_session(self, alive, hh_def, d_def, cap, q, mv_h, mv_l)
+            got = own + hired_hh
+            dgot = dserv + np.minimum(hired_l, np.maximum(dcan - dserv, 0.0))
+            dorem = np.maximum(dorem - np.maximum(hired_l - np.maximum(dcan - dserv, 0.0), 0.0), 0.0)
+            done.append(np.minimum(got, rem))
+            ddone.append(np.minimum(dgot, drem))
+            tshare = np.where(rem > 0, np.minimum(1.0, got / np.maximum(rem, EPS)), 0.0)
+            dtshare = np.where(drem > 0, np.minimum(1.0, dgot / np.maximum(drem, EPS)), 0.0)
+            trem, dtrem = trem * (1.0 - tshare), dtrem * (1.0 - dtshare)
+            rem, drem = rem - done[-1], drem - ddone[-1]
+            self.own_days[alive] += own + svc_d + oth
+            self.services_out[alive] += svc_d
+            self.hired_in[alive] += hired_hh
+            self.hired_out[alive] += supplied
+            self.avail_days[alive] += cap_w
+            self.Lr.hired_days += hired_l
+            self.Lr.service_days += dserv
+        tot, dtot = np.maximum(need, EPS), np.maximum(dneed, EPS)
+        key = {Q4: "w", Q2: "s", Q3: "h"}[q]
+        self.late[key][alive] = np.where(need > 0, done[1] / tot, 0.0)
+        self.missed[key][alive] = np.where(need > 0, rem / tot, 0.0)
+        self.dlate[key] = np.where(dneed > 0, ddone[1] / dtot, 0.0)
+        self.dmissed[key] = np.where(dneed > 0, drem / dtot, 0.0)
+        if self.lords_on:
+            inst.services_shortfall(self, alive, svc_left)
+
+    def _slack_work(self, q, alive):
+        """Threshing (half of last harvest each slack quarter) and cloth from wool, with hired help."""
+        H, p = self.H, self.p
+        cap = self._workers(alive) * p.days_slack_quarter
+        last = getattr(self, "last_harvest", np.zeros(H.cap))[alive]
+        thresh = last * 0.5 / p.thresh_bu_day
+        cap_after = np.maximum(cap - thresh, 0.0)
+        cloth_days_want = H.wool[alive] / p.wool_per_cloth * p.second_good_labour * 0.5
+        own_cloth = np.minimum(cloth_days_want, cap_after)
+        spare = cap_after - own_cloth
+        deficit = cloth_days_want - own_cloth
+        lord_def = self.Lr.wool / p.wool_per_cloth * p.second_good_labour * 0.5
+        hired_hh, hired_l, supplied = mkt.labour_session(self, alive, deficit, lord_def, spare, q)
+        made = (own_cloth + hired_hh) / p.second_good_labour
+        wool_used = made * p.wool_per_cloth
+        H.wool[alive] = np.maximum(H.wool[alive] - wool_used, 0.0)
+        H.cloth[alive] += made
+        lmade = hired_l / p.second_good_labour
+        self.Lr.wool = np.maximum(self.Lr.wool - lmade * p.wool_per_cloth, 0.0)
+        self.Lr.cloth += lmade
+        self.flow["cloth_made"] += made.sum() + lmade.sum()
+        self.own_days[alive] += thresh + own_cloth
+        self.byemp[alive] += own_cloth + supplied
+        self.hired_out[alive] += supplied
+        self.avail_days[alive] += cap
+
+    def _expected_harvest(self):
+        """Crop expected at the start of the year (for harvest-wage budgets and bids)."""
+        P, p, H = self.P, self.p, self.H
+        crop = (self.rot == 1) | (self.rot == 2)
+        ymax = np.array([p.Y_max_q1, p.Y_max_q2, p.Y_max_q3])[P.quality]
+        base = ymax * self.ysat(P.N) * P.area * crop
+        hold = P.holder >= 0
+        hi = np.where(hold, P.holder, 0)
+        self.expected_harvest_hh = np.bincount(hi, base * hold * p.peasant_yield_ratio, H.cap)
+        self.expected_harvest_l = np.bincount(P.estate, base * (P.status == ST_DEMESNE), max(self.n_lords, 1))
+
+    def _harvest(self, alive):
+        H, P, p = self.H, self.P, self.p
+        crop = (self.rot == 1) | (self.rot == 2)
+        hold = (P.holder >= 0) & crop
+        dem = (P.status == ST_DEMESNE) & crop
+        ymax = np.array([p.Y_max_q1, p.Y_max_q2, p.Y_max_q3])[P.quality]
+        base = ymax * self.ysat(P.N) * P.area
+        hi = np.where(hold, P.holder, 0)
+        lw = p.pi_w * (self.missed["w"] + p.late_penalty_share * self.late["w"])
+        ls = p.pi_w * (self.missed["s"] + p.late_penalty_share * self.late["s"])
+        loss_h = p.pi_w * (self.missed["h"] + p.late_penalty_share * self.late["h"])
+        win = self.rot == 1
+        loss_s = np.where(win, lw[hi], ls[hi])
+        seedf = getattr(self, "seed_short", np.ones(H.cap))
+        y_h = base * p.peasant_yield_ratio * self.W_hh[hi] * (1.0 - loss_s) * (1.0 - loss_h[hi]) * seedf[hi]
+        y_h = np.where(hold, np.maximum(y_h, 0.0), 0.0)
+        e = P.estate
+        dlw = p.pi_w * (self.dmissed["w"] + p.late_penalty_share * self.dlate["w"])
+        dls = p.pi_w * (self.dmissed["s"] + p.late_penalty_share * self.dlate["s"])
+        dl_h = p.pi_w * (self.dmissed["h"] + p.late_penalty_share * self.dlate["h"])
+        dl_s = np.where(win, dlw[e], dls[e])
+        dseed = getattr(self, "D_seed_short", np.ones(max(self.n_lords, 1)))
+        y_d = np.where(dem, base * self.W_lord[e] * (1.0 - dl_s) * (1.0 - dl_h[e]) * dseed[e], 0.0)
+        self.plot_yield = y_h + y_d
+        hv = np.bincount(hi, y_h, H.cap)
+        H.grain += hv
+        self.harvest = hv
+        self.last_harvest = hv
+        lv = np.bincount(e, y_d, max(self.n_lords, 1))
+        self.Lr.grain += lv
+        self.Lr.harvest = lv
+        self.flow["harvest"] += hv.sum() + lv.sum()
+
+    def _consume(self, alive):
+        H, p = self.H, self.p
+        need = p.basket_grain * self._ae(alive) / Q
+        eat = np.clip(H.grain[alive], 0.0, need)
+        H.grain[alive] -= eat
+        short = need - eat
+        self.flow["consumed"] += eat.sum()
+        self.consumed[alive] += need - short
+        self.need_year[alive] += need
+        cw = mkt.cloth_want(self, alive) / Q
+        use = np.minimum(H.cloth[alive], cw)
+        H.cloth[alive] -= use
+        self.flow["cloth_used"] += use.sum()
+        sp = H.grain[alive] * p.spoilage / Q
+        H.grain[alive] -= sp
+        self.flow["spoiled"] += sp.sum()
+        if self.lords_on:
+            lneed = p.basket_grain * p.lord_maint / Q
+            le = np.minimum(self.Lr.grain, lneed)
+            self.Lr.grain -= le
+            lsp = self.Lr.grain * p.spoilage / Q
+            if self.cfg.stocks_unlimited:
+                lsp = lsp * 0.0
+            self.Lr.grain -= lsp
+            self.flow["lord_use"] += le.sum()
+            self.flow["spoiled"] += lsp.sum()
+            lcu = np.minimum(self.Lr.cloth, mkt.lord_cloth_want(self) / Q)
+            self.Lr.cloth -= lcu
+            self.flow["cloth_used"] += lcu.sum()
+
+    # ------------------------------------------------------------------ annual (Michaelmas)
+    def _annual(self):
+        H, p = self.H, self.p
+        alive = np.flatnonzero(H.alive[:H.n])
+        net = np.maximum(self.harvest[alive] - self.seed_need[alive], 0.0)
+        H.income[alive] = np.where(self.own_days[alive] > 0, net / np.maximum(self.own_days[alive], EPS), 0.0)
+        H.cover[alive] = np.where(self.need_year[alive] > 0,
+                                  self.consumed[alive] / np.maximum(self.need_year[alive], EPS), 1.0)
+        H.hungry_years[alive] = np.where(H.cover[alive] < p.theta_h, H.hungry_years[alive] + 1, 0)
+        self._soil()
+        self._herd(alive)
+        self._demography(alive)
+        if self.lords_on:
+            inst.annual(self)
+        else:
+            inst.allocate_vacant_customary(self)
+        self._recategorise()
+        closing = self._pop_by_cat()
+        self.L.population_closing = closing
+        inst.update_kappa(self)
+        self._record()
+        self._check_ledgers(closing)
+        self.L.population.open(closing)
+        if self.year > 0 and self.year % int(p.compact_every) == 0:
+            self._compact()
+
+    def _soil(self):
+        if self.cfg.soil_frozen:
+            return
+        P, p, H = self.P, self.p, self.H
+        fal = self.rot == 0
+        spr = self.rot == 2
+        ara = P.use == USE_ARABLE
+        hold = P.holder >= 0
+        hi = np.where(hold, P.holder, 0)
+        # manure N: household herd spread over its arable, scaled by the household's manure effort
+        effort = inst.manure_effort(self)
+        manN = (H.oxen * p.manure_N_ox + H.sheep * p.manure_N_sheep) * effort
+        per_ha = np.where(self.A_ara > 0, manN / np.maximum(self.A_ara * H2A, EPS), 0.0)
+        lman = (self.Lr.oxen * p.manure_N_ox + self.Lr.sheep * p.manure_N_sheep)
+        lper = np.where(self.D_ara > 0, lman / np.maximum(self.D_ara * H2A, EPS), 0.0)
+        man = np.where(hold & ara, per_ha[hi], 0.0) + np.where((P.status == ST_DEMESNE) & ara, lper[P.estate], 0.0)
+        yha = self.plot_yield / np.maximum(P.area, EPS) * A2H
+        dN = (p.b_N + p.a_f * fal + p.a_l * p.legume_share_spring * spr + man
+              - p.h_offtake * yha - (p.leach + p.erosion) * P.N)
+        dN = np.where(P.use == USE_WASTE, p.b_N - (p.leach + p.erosion) * P.N, dN)
+        P.N[:] = np.maximum(P.N + dN, 0.0)
+
+    def _herd(self, alive):
+        H, p = self.H, self.p
+        self._annual_aggregates()
+        # fodder grain for draught animals (scaled by work done), shortfalls culled
+        work_share = np.minimum(1.0, self.own_days[alive] / np.maximum(self.avail_days[alive], EPS))
+        fod = H.oxen[alive] * p.horse_share * p.oats_per_horse / p.horse_ox_equiv * (p.m0_idle + (1.0 - p.m0_idle) * work_share)
+        paid = np.minimum(H.grain[alive], fod)
+        H.grain[alive] -= paid
+        self.flow["fodder"] += paid.sum()
+        fed = np.where(fod > 0, paid / np.maximum(fod, EPS), 1.0)
+        H.oxen[alive] *= fed
+        hungry = H.cover[alive] < p.theta_h
+        # B6h: hungry households cull a share of the herd (sheep, then oxen) in proportion to the shortfall
+        cull = np.where(hungry, (p.theta_h - H.cover[alive]) / p.theta_h, 0.0)
+        dsh, dox = H.sheep[alive] * cull, H.oxen[alive] * cull * 0.5
+        food = dsh * p.sheep_food_bu + dox * p.ox_food_bu
+        H.sheep[alive] -= dsh
+        H.oxen[alive] -= dox
+        H.grain[alive] += food
+        self.flow["culled"] += food.sum()
+        tgt = self.ox_target[alive]
+        base = np.maximum(H.oxen[alive], p.herd_restock_floor * tgt)
+        grow = np.where(hungry, 0.0, p.herd_growth_cattle * base * np.maximum(1.0 - H.oxen[alive] / np.maximum(tgt, EPS), -1.0))
+        H.oxen[alive] = np.clip(H.oxen[alive] + grow, 0.0, np.maximum(tgt, H.oxen[alive] * 0.0))
+        scap = self.sheep_cap[alive]
+        sb = np.maximum(H.sheep[alive], p.herd_restock_floor * scap)
+        sg = np.where(hungry, 0.0, p.herd_growth_sheep * sb * (1.0 - H.sheep[alive] / np.maximum(scap, EPS)))
+        H.sheep[alive] = np.clip(H.sheep[alive] + sg, 0.0, scap)
+        H.wool[alive] += H.sheep[alive] * p.wool_per_sheep
+        if self.lords_on:
+            dtgt = self.D_ara * p.oxen_per_team / p.acres_per_team
+            self.Lr.oxen = dtgt.copy()
+            self.Lr.sheep = np.maximum(self.D_pas - dtgt * p.pasture_per_ox, 0.0) * p.sheep_per_acre
+            self.Lr.wool += self.Lr.sheep * p.wool_per_sheep
+            lf = self.Lr.oxen * p.horse_share * p.oats_per_horse / p.horse_ox_equiv
+            lp = np.minimum(self.Lr.grain, lf)
+            self.Lr.grain -= lp
+            self.flow["fodder"] += lp.sum()
+
+    # ------------------------------------------------------------------ demography (core)
+    def _demography(self, alive):
+        H, p, rng = self.H, self.p, self.rng["demography"]
+        y = self.year
+        births = deaths = 0
+        bc = np.zeros(len(POP_CATEGORIES))
+        dc = np.zeros(len(POP_CATEGORIES))
+        cat = H.cat[alive]
+        # births to fecund couples
+        fert = p.tfr_marital_peasant / (p.fecund_end_age - p.marr_age_peasant)
+        fecund = (H.adults[alive] == 2) & (H.fec_until[alive] > y)
+        b = rng.poisson(fert * fecund)
+        inf_d = rng.binomial(b, p.infant_mort)
+        H.children[alive] += b - inf_d
+        np.add.at(bc, cat, b)
+        np.add.at(dc, cat, inf_d)
+        # mortality: background, famine, plague
+        m_child = 1.0 - (p.survival_25 / (1.0 - p.infant_mort)) ** (1.0 / (p.marr_age_peasant - 1))
+        # two adult hazards (core has no ages): fecund-age adults so that marriage_broken of marriages end
+        # by death before fecundity ends; older adults so that life expectancy at 25 equals e25
+        F = p.fecund_end_age - p.marr_age_peasant
+        h_y = -np.log(1.0 - p.marriage_broken) / (2 * F)
+        span = p.fecund_end_age - (p.marr_age_peasant - 1)
+        s_y = np.exp(-h_y * span)
+        h_o = s_y / max(p.e25 - (1.0 - s_y) / h_y, EPS)
+        old = H.fec_until[alive] <= y
+        fam = p.famine_slope * np.maximum(0.0, 1.0 - H.cover[alive])
+        plague = self._plague_draw()
+        self.plague_m = plague
+
+        def kill(arr, base):
+            pr = 1.0 - (1.0 - base) * (1.0 - fam) * (1.0 - plague)
+            k = rng.binomial(arr[alive], np.clip(pr, 0.0, 1.0))
+            arr[alive] -= k
+            np.add.at(dc, cat, k)
+            return k
+
+        kill(H.children, m_child)
+        kill(H.cands, h_y)
+        kill(H.celibs, np.where(old, h_o, h_y))
+        kill(H.adults, np.where(old, h_o, h_y))
+        # children come of age
+        up = rng.binomial(H.children[alive], 1.0 / p.cand_entry_age)
+        H.children[alive] -= up
+        H.cands[alive] += up
+        self.births_by_cat, self.deaths_by_cat = bc, dc
+        # household formation: niche channel (holders), wage channel (anyone), celibacy
+        inst.formation(self, alive)
+        inst.remarriage(self)
+        # succession and extinction
+        inst.succession(self)
+
+    # ------------------------------------------------------------------ categories, ledgers, records
+    def _recategorise(self):
+        H, P = self.H, self.P
+        n = H.cap
+        hold = P.holder >= 0
+        hi = np.where(hold, P.holder, 0)
+        a = P.area * hold
+        lease = np.bincount(hi, a * ((P.status == ST_LEASE_COMP) | (P.status == ST_LEASE_NEG)), n)
+        serf = np.bincount(hi, a * (P.status == ST_SERF), n)
+        cust = np.bincount(hi, a * (P.status == ST_CUSTOMARY), n)
+        free = np.bincount(hi, a * (P.status == ST_FREE), n)
+        stack = np.vstack([serf, cust, free, lease])
+        top = stack.argmax(axis=0)
+        has = stack.sum(axis=0) > 0
+        cat_of = np.array([CAT_SERF, CAT_CUSTOMARY, CAT_FREE, CAT_LEASE])
+        newcat = np.where(has, cat_of[top], CAT_LANDLESS)
+        live = np.flatnonzero(H.alive[:H.n])
+        changed = live[H.cat[live] != newcat[live]]
+        pers = (H.adults + H.children + H.cands + H.celibs)
+        for c_from, c_to, k in zip(H.cat[changed], newcat[changed], pers[changed]):
+            self.L.population.moves[(POP_CATEGORIES[c_from], POP_CATEGORIES[c_to])] += k
+        H.cat[:] = newcat
+        self.held_area = stack.sum(axis=0)
+
+    def _pop_by_cat(self):
+        H = self.H
+        live = np.flatnonzero(H.alive[:H.n])
+        pers = H.adults[live] + H.children[live] + H.cands[live] + H.celibs[live]
+        c = np.bincount(H.cat[live], pers, len(POP_CATEGORIES))
+        return {POP_CATEGORIES[i]: float(c[i]) for i in range(len(POP_CATEGORIES))}
+
+    def _stocks(self):
+        H = self.H
+        live = slice(0, H.n)
+        g = float((H.grain[live] * H.alive[live]).sum() + self.Lr.grain.sum()) if hasattr(self, "Lr") else 0.0
+        c = float((H.cloth[live] * H.alive[live]).sum() + (self.Lr.cloth.sum() if hasattr(self, "Lr") else 0.0))
+        return {"grain": g, "cloth": c}
+
+    def _check_ledgers(self, closing_pop):
+        f = self.flow
+        L1 = self.L.physical
+        L1.move("grain", "env", "economy", f["harvest"] + f["culled"])
+        L1.move("grain", "economy", "env", f["seed"] + f["consumed"] + f["spoiled"] + f["fodder"]
+                + f["lord_use"] + f["escheat"])
+        L1.move("cloth", "env", "economy", f["cloth_made"])
+        L1.move("cloth", "economy", "env", f["cloth_used"] + f.get("cloth_escheat", 0.0))
+        # grain identity: culled animals enter as food and are eaten in the same step
+        res = L1.check(self._stocks())
+        self.ledger_res = dict(res)
+        pop = self.L.population
+        for i, c in enumerate(POP_CATEGORIES):
+            pop.births[c] = self.births_by_cat[i]
+            pop.deaths[c] = self.deaths_by_cat[i]
+        self.ledger_res.update({f"L4_{k}": v for k, v in pop.check(closing_pop).items()})
+        self.ledger_res["L3"] = self.L.claims_check(self) if hasattr(self.L, "claims_check") else inst.claims_residual(self)
+
+    def _record(self):
+        H, P, p = self.H, self.P, self.p
+        live = np.flatnonzero(H.alive[:H.n])
+        pers = (H.adults + H.children + H.cands + H.celibs)[live]
+        pop = float(pers.sum())
+        r = self.rec
+        farm = P.use != USE_WASTE
+        farm_area = (P.area * farm).sum()
+        mkt_area = inst.market_allocated_area(self)
+        ag_days = self.own_days.sum() + self.hired_in.sum() + self.Lr.hired_days.sum() + self.Lr.service_days.sum()
+        hired = self.hired_in.sum() + self.Lr.hired_days.sum()
+        comp = (P.status == ST_LEASE_COMP)
+        rent_acre = float((P.rent * comp).sum() / max((P.area * comp).sum(), EPS)) if comp.any() else 0.0
+        out = self.flow["harvest"]
+        worked = (P.holder >= 0) | (P.status == ST_DEMESNE)
+        sown = float((((self.rot == 1) | (self.rot == 2)) & worked).dot(P.area))
+        hstar = inst.h_star(self)
+        held = self.held_area[live]
+        holders = held > 0
+        r["year"].append(self.year)
+        r["pop"].append(pop)
+        r["hh"].append(live.size)
+        r["landless_share"].append(float((~holders).mean()) if live.size else 0.0)
+        r["mkt_land"].append(mkt_area / max(farm_area, EPS))
+        r["wage_share"].append(hired / max(ag_days, EPS))
+        r["pg_nom"].append(self.pg * self.P_level)
+        r["pc_nom"].append(self.pc * self.P_level)
+        r["wage_nom"].append(self.wage * self.pg * self.P_level)
+        r["wage_real"].append(self.wage)
+        r["rent_acre"].append(rent_acre)
+        r["rent_wage"].append(rent_acre / max(self.wage, EPS) if rent_acre > 0 else np.nan)
+        r["output_pc"].append(out / max(pop, 1.0))
+        r["N_mean"].append(float(P.N[P.use == USE_ARABLE].mean()) if (P.use == USE_ARABLE).any() else 0.0)
+        r["oxen"].append(float(H.oxen[live].sum()))
+        r["sheep"].append(float(H.sheep[live].sum()))
+        r["kappa_mean"].append(float(H.kappa[live].mean()) if live.size else 0.0)
+        r["comp_share"].append(float((H.rule[live] == RULE_COMP).mean()) if live.size else 0.0)
+        r["W"].append(self.W_reg)
+        r["plague"].append(self.plague_m)
+        r["P_level"].append(self.P_level)
+        r["yield_acre"].append(out / max(sown, EPS))
+        r["dues_share"].append(inst.dues_share(self))
+        r["holdings_lt_hstar"].append(float((held[holders] < hstar).mean()) if holders.any() else 0.0)
+        r["holdings_ge_18"].append(float((held[holders] >= CONST["h7_mult"] * hstar).mean()) if holders.any() else 0.0)
+        for k in ("colonised", "subdivided", "flights", "bindings", "withholds", "conversions", "exits"):
+            r[k].append(self.counters[k])
+        r["S_v"].append(float(self.S_v.mean()))
+        r["F_mean"].append(float(self.Lr.F.mean()) if self.lords_on else 0.0)
+        r["leases_comp"].append(int(comp.sum()))
+        r["sown_area"].append(sown)
+        tot_need = (self.A_win + self.A_spr)[live]
+        ms = (self.missed["w"] * self.A_win + self.missed["s"] * self.A_spr)[live]
+        r["missed"].append(float(ms.sum() / max(tot_need.sum(), EPS)))
+        r["labour_used_share"].append(float(self.own_days[live].sum() + self.hired_out[live].sum()) / max(self.avail_days[live].sum(), EPS))
+        r["byemp_days"].append(float(self.byemp[live].sum() / max(live.size, 1)))
+        r["celibacy"].append(float(H.celibs[live].sum() / max(H.celibs[live].sum() + H.adults[live].sum(), 1)))
+        r["hh_size"].append(pop / max(live.size, 1))
+
+    # per-household arrays held on the model (not in Households) that survive across years
+    _HH_MODEL_ARRAYS = ("held_area", "last_harvest", "seed_need", "A_win", "A_spr", "A_fal", "A_ara", "A_pas",
+                        "ox_target", "sheep_cap", "manure_on", "harvest", "hired_out", "own_days", "sigma0",
+                        "exaction_share")
+
+    def _compact(self):
+        H, P = self.H, self.P
+        n_old = H.n
+        remap = H.compact()
+        keep = np.flatnonzero(remap >= 0)
+        m = P.holder >= 0
+        P.holder[m] = remap[P.holder[m]]
+        for name in self._HH_MODEL_ARRAYS:
+            a = getattr(self, name, None)
+            if a is None or a.shape[0] < n_old:
+                continue
+            b = np.zeros_like(a)
+            b[: keep.size] = a[keep]
+            setattr(self, name, b)
+        inst.after_compact(self, remap)
+
+    def series(self):
+        return {k: np.asarray(v, dtype=float) for k, v in self.rec.items()}

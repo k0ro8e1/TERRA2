@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from terra2.register import build_stage1a, Param, Register, EV, STRUCT
-from terra2.state import World, rng_streams
+from terra2.state import rng_streams
 from terra2.ledgers import Ledgers, TOL
 
 PKG = pathlib.Path(__file__).resolve().parents[1]
@@ -88,8 +88,6 @@ def _tol_line(f, lineno):
 
 
 def test_empty_world_ledgers_close():
-    w = World.empty(n_hh=0, n_plots=0, n_lords=0)
-    assert w.check_integrity()
     L = Ledgers()
     L.physical.open({"grain": 0.0})
     L.population.open({"serf": 0})

@@ -213,7 +213,42 @@ _STRUCT = [
     ("w_max", "I9", 1.0, "plots/yr", False, "plots a household may win per year"),
     ("h_star_min", "D1", 0.5, "share of h*", False, "minimum holding that counts as a niche"),
     ("plague_quiet_after", "D4", 150.0, "yr", False, "years since a pandemic before the quiet regime"),
+    ("herd_restock_floor", "B6f", 0.5, "share of target", False, "herd regrowth base when below target (implicit purchase)"),
+    ("compact_every", "§5", 25.0, "yr", False, "household-array compaction interval (no model meaning)"),
+    ("min_holding_acres", "I7", 1.0, "acres", False, "smallest holding at t = 0 (a cottage plot)"),
+    ("burn_in_years", "§1.1", 50.0, "yr", False, "pre-t0 run under arm-(0) rules, plague off (initial structure)"),
+    # added in Bundle 1a.2 (implementation conventions; see docs/IMPLEMENTATION_NOTES.md)
+    ("days_per_subwindow", "O5", 15.0, "days", False, "working days in one peak sub-window (≈ 3 weeks)"),
+    ("days_slack_quarter", "O5", 65.0, "days", False, "working days in a slack quarter"),
+    ("late_penalty_share", "T1", 0.5, "", False, "work done in the second sub-window loses this share of π_w"),
+    ("fallow_passes", "T1", 2.0, "passes", False, "ploughings of fallow land in Q2"),
+    ("child_work", "D1", 0.25, "worker-eq", False, "labour of a child relative to an adult"),
+    ("child_ae", "D1", 0.5, "AE", False, "consumption of a child relative to an adult"),
+    ("cand_entry_age", "D1", 15.0, "yr", False, "age at which a child becomes a marriage candidate"),
+    ("fecund_end_age", "D1", 40.0, "yr", False, "end of female fecundity (Levine p. 106)"),
+    ("famine_slope", "D3", 0.25, "deaths per unit shortfall", False, "famine mortality per person-year per unit basket shortfall"),
+    ("ox_food_bu", "B6f", 3.3, "bu/ox", False, "grain-equivalent food from a culled ox (≈ 300k kcal)"),
+    ("sheep_food_bu", "B6f", 0.4, "bu/sheep", False, "grain-equivalent food from a culled sheep"),
+    ("bad_weather_mult", "E5", 0.8, "", False, "yield multiplier in a severe-failure year"),
+    ("weather_local_share", "E5", 0.5, "", False, "share of yield variance that is household-specific"),
+    ("reserve_subsistence", "B6", 1.0, "yr of basket", False, "grain reserve kept before selling, subsistence-first"),
+    ("reserve_competitive", "B6", 0.25, "yr of basket", False, "grain reserve kept before selling, competitive"),
+    ("init_children", "I7", 2.0, "per hh", False, "mean children per household at t = 0"),
+    ("init_candidates", "I7", 0.5, "per hh", False, "mean unmarried adult children per household at t = 0"),
+    ("improve_N", "B9", 20.0, "kg N/ha", False, "soil N added by one L-improve (marling)"),
+    ("improve_cost_share", "B9", 0.5, "of col_cost", False, "cost per acre of L-improve relative to clearing"),
+    ("col_block", "B9", 3.0, "plots", False, "plots opened by one L-col"),
+    ("lease_out_cap", "B9", 0.1, "share of demesne/yr", False, "demesne plots an L-lease can let in one year"),
+    ("coerce_step", "B9", 0.1, "share of F_l", False, "rise in F_l from one L-coerce"),
+    ("hunger_sell_years", "I9", 2.0, "yr", False, "consecutive hungry years before a free holder sells a plot"),
 ]
+# Unit conversions and calendar facts. These are not parameters: they are never swept or calibrated.
+CONST = {
+    "quarters": 4, "subwindows": 2, "ha_per_acre": 0.4047, "acres_per_ha": 2.4711,
+    "Q1": 0, "Q2": 1, "Q3": 2, "Q4": 3, "per_100": 100, "years_per_century": 100, "bisect_iter": 60,
+    "phi1": 0.6180339887, "phi2": 0.4142135624, "z90": 1.645, "plough_quarters": 2, "abort_floor": 0.5,
+    "h7_mult": 1.8, "kg_per_t": 1000, "days_per_year": 365, "tiny": 1e-3, "eps": 1e-12, "n_hh_default": 2000, "years_default": 600,
+}
 
 # ------------------------------------------------------------------------------------------------
 # Evidenced priors (spec v1.2 §3.3): (name, row, value, lo, hi, unit, conf, source)
@@ -226,6 +261,7 @@ _EV = [
     ("acres_per_team", "T1", 110.0, 80.0, 180.0, "acres/team", "B-", "SRC-A §1; pushed low to fit team capacity"),
     ("reap_acres_day", "T1", 0.5, 0.3, 0.8, "acres/person-day", "C", "SRC-A §1: Fleta; Clark"),
     ("thresh_bu_day", "T1", 7.0, 6.0, 8.0, "bu wheat/person-day", "B-", "SRC-A §1: Clark 1987"),
+    ("total_days_acre", "T1", 27.5, 15.0, 40.0, "person-days/acre cropped", "C", "SRC-A §1: all field work incl. harrowing, weeding, carting, binding"),
     ("sow_acres_day", "T1", 3.5, 2.0, 6.0, "acres/person-day", "C", "SRC-A §1, unsourced"),
     # yields and seed (SRC-A §2)
     ("Y_max_q1", "E1b", 13.0, 10.0, 15.0, "bu/acre", "C", "SRC-A §2: poor land 6-9 bu observed at saturation ≈ 0.6"),
@@ -255,6 +291,7 @@ _EV = [
     ("oxen_per_team", "B6f", 8.0, 4.0, 8.0, "oxen", "B", "SRC-A §5: Allen (Munro); Langdon"),
     ("horse_ox_equiv", "B6f", 1.5, 1.4, 1.6, "oxen per horse", "B", "SRC-A §5: 2 horses = 3 oxen"),
     ("pasture_per_ox", "B6f", 3.0, 1.5, 6.0, "acres", "C", "SRC-A §5: NOT FOUND, dry-matter argument"),
+    ("horse_share", "B6f", 0.5, 0.25, 0.75, "share of draught animals", "B", "SRC-A §5: ≈50% nationally c.1300 (Langdon)"),
     ("oats_per_horse", "B6f", 10.0, 3.0, 20.0, "bu/yr", "C", "SRC-A §5: Langdon (recalled)"),
     ("herd_growth_cattle", "B6f", 0.15, 0.10, 0.20, "per yr", "C", "SRC-A §5"),
     ("herd_growth_sheep", "B6f", 0.30, 0.25, 0.35, "per yr", "C", "SRC-A §5"),
@@ -262,7 +299,8 @@ _EV = [
     ("wool_per_sheep", "T1", 0.64, 0.45, 0.9, "kg/fleece", "B", "SRC-A §5: Power 1941"),
     ("sheep_per_acre", "T1", 1.0, 0.3, 2.0, "sheep/acre pasture", "C", "SRC-A §5: NOT FOUND"),
     ("m0_idle", "A2", 0.65, 0.5, 0.8, "share of working feed", "B", "SRC-A §8: NRC 1989"),
-    ("m1_work", "A2", 0.5, 0.25, 1.0, "extra feed per work day, share of maintenance", "B", "SRC-A §8: NRC 1989"),
+    ("manure_t_ox", "B6f", 5.0, 4.0, 6.0, "t fresh/ox-yr", "C", "SRC-A §5: 4-6 t (recalled)"),
+    ("manure_t_sheep", "B6f", 1.0, 0.5, 1.5, "t fresh/sheep-yr", "C", "SRC-A §5"),
     ("tending_days", "A2", 0.1, 0.03, 0.3, "person-days/animal-day", "C", "SRC-A §8"),
     # land use (SRC-A §6)
     ("fallow_share", "T5", 0.33, 0.10, 0.5, "share of arable", "B", "SRC-A §6: three-field 1/3; Norfolk/Kent 10-25%; two-field 1/2"),
@@ -292,6 +330,7 @@ _EV = [
     ("tfr_marital_peasant", "D1", 4.75, 4.25, 5.25, "births/marriage", "B", "SRC-D §1: Levine p. 106"),
     ("tfr_marital_prolet", "D2", 5.90, 5.4, 6.4, "births/marriage", "B", "SRC-D §1: Levine p. 110"),
     ("marriage_break_loss", "D1", 0.1667, 0.14, 0.2, "share of births", "B", "SRC-D §1: Levine p. 108 (applied correctly: 4.75 → 3.96)"),
+    ("marriage_broken", "D1", 0.33, 0.25, 0.4, "share of marriages", "B", "SRC-D §1 / Levine p. 108: one in three broken by death before the end of fecundity"),
     ("infant_mort", "D1", 0.1667, 0.14, 0.2, "prob.", "B", "SRC-D §1: Levine p. 108"),
     ("survival_25", "D1", 0.67, 0.6, 0.72, "prob.", "B", "SRC-D §1: Levine pp. 108, 111"),
     ("e25", "D1", 30.0, 27.0, 33.0, "yr", "B", "SRC-D §1: Levine p. 108"),
@@ -355,6 +394,7 @@ _EV_HH = [
 
 # Check targets and diagnostics (not tunable).
 _DIAG = [
+    ("m1_work", "A2", 0.5, "share of maintenance", "SRC-A §8: implied by m0 ((1-m0)/m0); kept as a check"),
     ("replacement_peasant", "D1", 1.2, "per generation", "SRC-D flag: Levine p. 108 corrected (printed 1.15)"),
     ("replacement_prolet", "D2", 1.58, "per generation", "Levine p. 111"),
     ("laslett_hh_size", "H10", 4.75, "persons", "Laslett 1969: '4.75 or a little below' (SRC-D §8)"),

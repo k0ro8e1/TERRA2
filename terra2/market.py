@@ -1,0 +1,174 @@
+"""Posted-price markets (spec v1.2 §1.10).
+
+* **Labour session** (each peak sub-window, and once per slack quarter): employers post vacancies up to their
+  grain budget at the posted wage; workers supply their surplus days; trade at the posted wage with pro-rata
+  rationing; the wage then moves by the excess-demand rule with speed λ_p, floored at the slack wage.
+  Harvest wages (Q3) are paid out of the crop, so they are settled after the harvest.
+* **Goods session** (each quarter, twice in Q3): a barter of surplus grain for cloth at posted prices. A
+  household's budget is the value of what it sells in the session, so budgets balance by construction.
+  Prices then move by excess demand and are renormalised so that the Laspeyres index of real prices is 1;
+  nominal prices are real × P_t (the UA price level).
+"""
+from __future__ import annotations
+
+import numpy as np
+
+from .register import CONST
+
+EPS = CONST["eps"]
+from .state import RULE_COMP
+
+Q = CONST["quarters"]
+Q3 = CONST["Q3"]
+PEAK = (CONST["Q4"], CONST["Q2"], CONST["Q3"])
+
+
+def slack_wage(m):
+    """Grain value of a day's cloth-making: the second-good labour product (§1.10)."""
+    return m.pc / m.pg / m.p.second_good_labour
+
+
+def _adjust(m, price, excess, supply, key):
+    p = m.p
+    if not m.cfg.market_live:
+        return price
+    bar = m.__dict__.setdefault(key, max(supply, EPS))
+    m.__dict__[key] = bar + p.gamma_e * (supply - bar)
+    chg = p.lambda_p * excess / max(supply, p.s_min * m.__dict__[key], EPS)
+    return price * (1.0 + float(np.clip(chg, -p.c_max, p.c_max)))
+
+
+_ORDER = (CONST["Q4"], CONST["Q1"], CONST["Q2"], CONST["Q3"])
+QUARTERS_TO_HARVEST = {q: len(_ORDER) - 1 - i for i, q in enumerate(_ORDER)}
+
+
+def labour_session(m, alive, hh_def, lord_def, supply, q, mv_h=None, mv_l=None):
+    """Returns (days hired by each household, days hired by each lord, days supplied by each household).
+    Vacancies are posted only while the expected marginal yield of a day (mv) covers the wage, and only up
+    to the grain left after food for the quarters until harvest (§1.10)."""
+    H, p = m.H, m.p
+    peak = q in PEAK
+    w = m.wage if peak else slack_wage(m)
+    later = q == Q3
+    exp_h = m.expected_harvest_hh[alive] if later else 0.0
+    exp_l = m.expected_harvest_l if later else 0.0
+    food = p.basket_grain * m._ae(alive) * QUARTERS_TO_HARVEST[q] / Q
+    budget_h = np.maximum(H.grain[alive] + exp_h - m.wage_bill_hh[alive] - food, 0.0)
+    lfood = p.basket_grain * p.lord_maint * QUARTERS_TO_HARVEST[q] / Q
+    budget_l = np.maximum(m.Lr.grain + exp_l - m.wage_bill_l - lfood, 0.0)
+    want_h = np.where(mv_h >= w, np.maximum(hh_def, 0.0), 0.0) if mv_h is not None else np.maximum(hh_def, 0.0)
+    want_l = np.where(mv_l >= w, np.maximum(lord_def, 0.0), 0.0) if mv_l is not None else np.maximum(lord_def, 0.0)
+    vac_h = np.minimum(want_h, budget_h / max(w, EPS))
+    vac_l = np.minimum(want_l, budget_l / max(w, EPS)) if m.lords_on else np.zeros_like(lord_def)
+    # supply: households whose reservation wage is at or below the posted wage (§1.10). At peaks the
+    # reservation is the own-plot average product of a day plus the risk premium; it is zero in slack
+    # windows, for the landless and for hungry households.
+    if peak:
+        resv = (1.0 + p.r_risk) * H.income[alive]
+        resv = np.where((m.held_area[alive] <= 0) | (H.cover[alive] < p.theta_h), 0.0, resv)
+    else:
+        resv = np.zeros(alive.size)
+    willing = resv <= w
+    sup = np.where(willing, np.maximum(supply, 0.0), 0.0)
+    V = vac_h.sum() + vac_l.sum()
+    S = sup.sum()
+    hired = min(V, S)
+    ef = hired / V if V > 0 else 0.0
+    wf = hired / S if S > 0 else 0.0
+    hh_hired, l_hired, supplied = vac_h * ef, vac_l * ef, sup * wf
+    pay_h, pay_l, earn = hh_hired * w, l_hired * w, supplied * w
+    if later:   # harvest wages come out of the crop
+        m.wage_bill_hh[alive] += pay_h
+        m.wage_bill_l += pay_l
+        m.wage_due[alive] += earn
+    else:
+        H.grain[alive] -= pay_h
+        m.Lr.grain -= pay_l
+        H.grain[alive] += earn
+    m.L.coupling.record(hired, w * m.pg * m.P_level, hired * w * m.pg * m.P_level)
+    if peak:
+        # floor: the mean reservation wage of suppliers. They supply only after their own crop work is
+        # done, so their own-plot marginal return is zero and the floor is (1 + r_risk) × 0, kept
+        # strictly positive for the arithmetic (spec §1.10).
+        all_sup = np.maximum(supply, 0.0)
+        floor = float((resv * all_sup).sum() / all_sup.sum()) if all_sup.sum() > 0 else 0.0
+        new = _adjust(m, m.wage, V - S, S, "_Sbar_lab")
+        m.wage = max(new, floor, m.w0 * CONST["tiny"])
+    m.lab_stats.append((q, V, S, w))
+    return hh_hired, l_hired, supplied
+
+
+def settle_harvest_wages(m, alive):
+    """Harvest wages are paid out of the crop. An employer pays at most the grain it holds after the
+    harvest; workers share what was actually paid, pro rata to the days they worked."""
+    H = m.H
+    bill_h = m.wage_bill_hh[alive]
+    paid_h = np.minimum(bill_h, np.maximum(H.grain[alive], 0.0))
+    paid_l = np.minimum(m.wage_bill_l, np.maximum(m.Lr.grain, 0.0))
+    H.grain[alive] -= paid_h
+    m.Lr.grain -= paid_l
+    due = m.wage_due[alive]
+    tot_due, tot_paid = due.sum(), paid_h.sum() + paid_l.sum()
+    if tot_due > 0:
+        H.grain[alive] += due * (tot_paid / tot_due)
+    m.unpaid_wages = float(tot_due - tot_paid)
+    m.wage_due[alive] = 0.0
+    m.wage_bill_hh[alive] = 0.0
+    m.wage_bill_l[:] = 0.0
+
+
+def cloth_want(m, alive):
+    """Annual cloth want: a fixed budget share of the basket value (no elasticity, R2 orphan #6)."""
+    p = m.p
+    s = p.second_good_share
+    return s / (1.0 - s) * p.basket_grain * m._ae(alive) * m.pg / m.pc
+
+
+def lord_cloth_want(m):
+    p = m.p
+    s = p.second_good_share
+    return s / (1.0 - s) * p.basket_grain * p.lord_maint * m.pg / m.pc * np.ones(max(m.n_lords, 1))
+
+
+def reserve(m, alive):
+    """Grain held back before selling: basket reserve by rule set, next year's seed, obligations due."""
+    H, p = m.H, m.p
+    yrs = np.where(H.rule[alive] == RULE_COMP, p.reserve_competitive, p.reserve_subsistence)
+    need = p.basket_grain * m._ae(alive) * yrs
+    return need + m.seed_need[alive] + H.owed_rent[alive] + H.owed_ua[alive] / max(m.pg * m.P_level, EPS)
+
+
+def goods_session(m, alive):
+    H, p = m.H, m.p
+    pg, pc = m.pg, m.pc
+    surplus = np.maximum(H.grain[alive] - reserve(m, alive), 0.0)
+    cw = np.maximum(cloth_want(m, alive) - H.cloth[alive], 0.0)
+    og_h = np.minimum(surplus * pg, cw * pc)                       # value of grain offered for cloth
+    oc_h = np.maximum(H.cloth[alive] - cloth_want(m, alive), 0.0) * pc  # value of cloth offered for grain
+    if m.lords_on:
+        lres = p.basket_grain * p.lord_maint + (m.D_win + m.D_spr) * p.seed_per_acre
+        lsur = np.maximum(m.Lr.grain - lres, 0.0)
+        lcw = np.maximum(lord_cloth_want(m) - m.Lr.cloth, 0.0)
+        og_l = np.minimum(lsur * pg, lcw * pc)
+        oc_l = np.maximum(m.Lr.cloth - lord_cloth_want(m), 0.0) * pc
+    else:
+        og_l = oc_l = np.zeros(max(m.n_lords, 1))
+    OG, OC = og_h.sum() + og_l.sum(), oc_h.sum() + oc_l.sum()
+    T = min(OG, OC)
+    fg = T / OG if OG > 0 else 0.0
+    fc = T / OC if OC > 0 else 0.0
+    # grain flows from grain offerers to cloth offerers; cloth the other way
+    H.grain[alive] += (-og_h * fg + oc_h * fc) / pg
+    H.cloth[alive] += (og_h * fg - oc_h * fc) / pc
+    m.Lr.grain += (-og_l * fg + oc_l * fc) / pg
+    m.Lr.cloth += (og_l * fg - oc_l * fc) / pc
+    m.L.coupling.record(T / pg, pg * m.P_level, T * m.P_level)
+    # excess demand for grain = cloth offered for grain − grain offered for cloth (in grain units)
+    Sg, Dg = OG / pg, OC / pg
+    Sc, Dc = OC / pc, OG / pc
+    m.trade_stats.append((m.year, m.quarter, Sg, Dg, T / pg, pg))
+    if m.cfg.market_live:
+        npg = _adjust(m, pg, Dg - Sg, Sg, "_Sbar_g")
+        npc = _adjust(m, pc, Dc - Sc, Sc, "_Sbar_c")
+        idx = m.wg_weight * npg + m.wc_weight * npc
+        m.pg, m.pc = npg / idx, npc / idx
