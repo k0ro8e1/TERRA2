@@ -499,38 +499,45 @@ class Model:
             self.flow["seed"] += s2.sum()
             self.D_seed_short = np.where(need > 0, s2 / np.maximum(need, EPS), 1.0)
 
-    def _task(self, q, A_win, A_spr, A_fal, A_crop, oxen):
-        """Returns (team-days of crop ploughing, person-days of crop work, person-days of other work).
-        Crop work is what the yield penalty counts; other work (fallow ploughing, tending) is done if
-        labour and oxen allow but does not enter the missed share."""
+    def _rest_days(self, A_crop):
+        """Field work beyond the core operations (harrowing, weeding, carting): total_days_acre less the core
+        tasks. A quarter of it falls in the slack season; the rest is spread over the three peak quarters."""
         p = self.p
-        explicit = (1.0 / p.plough_acres_day + 1.0 / p.sow_acres_day + 1.0 / p.reap_acres_day
-                    + (p.Y_max_q2 * p.peasant_yield_ratio * 0.5) / p.thresh_bu_day)
-        rest = max(p.total_days_acre - explicit, 0.0) * A_crop / len((Q4, Q2, Q3))
+        core = (1.0 / p.plough_acres_day + 1.0 / p.sow_acres_day + 1.0 / p.reap_acres_day
+                + (p.Y_max_q2 * p.peasant_yield_ratio * 0.5) / p.thresh_bu_day)
+        return max(p.total_days_acre - core, 0.0) * A_crop
+
+    def _task(self, q, A_win, A_spr, A_fal, A_crop, oxen):
+        """(team-days of ploughing, core person-days, rest person-days, other person-days) for quarter q.
+        Core work undone loses its crop; rest work undone loses π_w of it; other work (fallow ploughing,
+        tending) does not enter the yield."""
+        p = self.p
+        npk = len((Q4, Q2, Q3))
+        rest = self._rest_days(A_crop) * (1.0 - 1.0 / Q) / npk
         tend = oxen * p.tending_days * CONST["days_per_year"] / Q
         if q == Q4:
             team = A_win / p.plough_acres_day
-            crop = team + A_win / p.sow_acres_day + rest
+            core = team + A_win / p.sow_acres_day
             other = tend
         elif q == Q2:
             team = A_spr / p.plough_acres_day
-            crop = team + A_spr / p.sow_acres_day + rest
+            core = team + A_spr / p.sow_acres_day
             other = tend + p.fallow_passes * A_fal / p.plough_acres_day
         else:
             team = np.zeros_like(A_crop)
-            crop = A_crop / p.reap_acres_day + rest
+            core = A_crop / p.reap_acres_day
             other = tend
-        return team, crop, other
+        return team, core, rest, other
 
     def _peak_work(self, q, alive):
-        """Two sub-windows. Crop work not done in sub-window 1 is late; not done in 2 is missed (§1.1).
-        Ploughing needs oxen as well as hands; the rest needs hands only, own or hired."""
+        """Two sub-windows. Core work not done in sub-window 1 is late; not done in 2 is undone (§1.1).
+        Ploughing needs oxen as well as hands. Labour goes to core work, then the rest, then other work."""
         H, p = self.H, self.p
         nl = max(self.n_lords, 1)
-        team, need, other = self._task(q, self.A_win[alive], self.A_spr[alive], self.A_fal[alive],
-                                       self.A_win[alive] + self.A_spr[alive], H.oxen[alive])
-        dteam, dneed, dother = self._task(q, self.D_win, self.D_spr, self.D_fal, self.D_win + self.D_spr,
-                                          self.Lr.oxen)
+        team, core, rest, other = self._task(q, self.A_win[alive], self.A_spr[alive], self.A_fal[alive],
+                                             self.A_win[alive] + self.A_spr[alive], H.oxen[alive])
+        dteam, dcore, drest, dother = self._task(q, self.D_win, self.D_spr, self.D_fal, self.D_win + self.D_spr,
+                                                 self.Lr.oxen)
         cap_w = self._workers(alive) * p.days_per_subwindow
         per_sw = p.team_days_year / (SW * CONST["plough_quarters"]) / p.oxen_per_team
         oxen = H.oxen[alive] if self.cfg.herd_feed_link else self.ox_target[alive]
@@ -539,68 +546,79 @@ class Model:
         coerced = H.rule[alive] == RULE_COERCED
         compl = inst.compliance(self, alive) if self.lords_on else np.ones(alive.size)
         hl = H.lord[alive]
-        # marginal value of a day of crop work: the yield it saves from the missed-window penalty
         share = {Q4: self.A_win, Q2: self.A_spr}.get(q)
         dshare = {Q4: self.D_win, Q2: self.D_spr}.get(q)
         crop_all = np.maximum(self.A_win + self.A_spr, EPS)
         exp_y = self.expected_harvest_hh[alive] * (share[alive] / crop_all[alive] if share is not None else 1.0)
         dcrop = np.maximum(self.D_win + self.D_spr, EPS)
         dexp = self.expected_harvest_l * (dshare / dcrop if dshare is not None else 1.0)
-        mv_h = p.pi_w * exp_y / np.maximum(need, EPS)
-        mv_l = p.pi_w * dexp / np.maximum(dneed, EPS)
-        rem, drem = need.copy(), dneed.copy()
+        # a core day saves its share of the crop; a rest day saves π_w of it
+        mv_core, mv_rest = exp_y / np.maximum(core, EPS), p.pi_w * exp_y / np.maximum(rest, EPS)
+        dmv_core, dmv_rest = dexp / np.maximum(dcore, EPS), p.pi_w * dexp / np.maximum(drest, EPS)
+        rc, rr, ro = core.copy(), rest.copy(), other.copy()
+        drc, drr, dro = dcore.copy(), drest.copy(), dother.copy()
         trem, dtrem = team.copy(), dteam.copy()
-        orem, dorem = other.copy(), dother.copy()
-        done, ddone = [], []
+        done_core = []
+        ddone_core = []
         svc_left = services.copy()
 
-        def feasible(r, tr, ox):
-            """Person-days of the remaining crop task that the oxen allow this sub-window."""
-            blocked = np.maximum(tr - ox, 0.0)
-            return np.maximum(r - blocked, 0.0)
+        def ox_ok(r, tr, ox):
+            return np.maximum(r - np.maximum(tr - ox, 0.0), 0.0)
 
         for s in range(SW):
             cap = cap_w.copy()
             svc_first = np.where(coerced, np.minimum(svc_left, cap), 0.0) if s == 0 else np.zeros(alive.size)
             cap -= svc_first
-            can = feasible(rem, trem, ox_tday)
-            own = np.minimum(can, cap)
-            cap -= own
+            can = ox_ok(rc, trem, ox_tday)
+            own_c = np.minimum(can, cap)
+            cap -= own_c
+            own_r = np.minimum(rr, cap)
+            cap -= own_r
             svc_after = np.where(~coerced, np.minimum(svc_left - svc_first, cap), 0.0)
             cap -= svc_after
             svc_d = svc_first + svc_after
             svc_left -= svc_d
-            oth = np.minimum(orem, cap)
+            oth = np.minimum(ro, cap)
             cap -= oth
-            orem -= oth
-            hh_def = np.maximum(can - own, 0.0)
+            ro -= oth
+            def_c, def_r = np.maximum(can - own_c, 0.0), np.maximum(rr - own_r, 0.0)
+            mv = np.where(def_c > 0, mv_core, mv_rest)
             svc_by_lord = np.bincount(hl, svc_d * compl, nl) if self.lords_on else np.zeros(nl)
-            dcan = feasible(drem, dtrem, dox)
-            dserv = np.minimum(svc_by_lord, dcan)
-            d_def = np.maximum(dcan - dserv, 0.0) + dorem
-            hired_hh, hired_l, supplied = mkt.labour_session(self, alive, hh_def, d_def, cap, q, mv_h, mv_l)
-            got = own + hired_hh
-            dgot = dserv + np.minimum(hired_l, np.maximum(dcan - dserv, 0.0))
-            dorem = np.maximum(dorem - np.maximum(hired_l - np.maximum(dcan - dserv, 0.0), 0.0), 0.0)
-            done.append(np.minimum(got, rem))
-            ddone.append(np.minimum(dgot, drem))
-            tshare = np.where(rem > 0, np.minimum(1.0, got / np.maximum(rem, EPS)), 0.0)
-            dtshare = np.where(drem > 0, np.minimum(1.0, dgot / np.maximum(drem, EPS)), 0.0)
-            trem, dtrem = trem * (1.0 - tshare), dtrem * (1.0 - dtshare)
-            rem, drem = rem - done[-1], drem - ddone[-1]
-            self.own_days[alive] += own + svc_d + oth
+            dcan = ox_ok(drc, dtrem, dox)
+            ds_c = np.minimum(svc_by_lord, dcan)
+            ds_r = np.minimum(svc_by_lord - ds_c, drr)
+            ddef_c, ddef_r = np.maximum(dcan - ds_c, 0.0), np.maximum(drr - ds_r, 0.0)
+            dmv = np.where(ddef_c > 0, dmv_core, dmv_rest)
+            hired_hh, hired_l, supplied = mkt.labour_session(self, alive, def_c + def_r, ddef_c + ddef_r + dro,
+                                                             cap, q, mv, dmv)
+            hc = np.minimum(hired_hh, def_c)
+            hr = hired_hh - hc
+            dhc = np.minimum(hired_l, ddef_c)
+            dhr = np.minimum(hired_l - dhc, ddef_r)
+            dro = np.maximum(dro - (hired_l - dhc - dhr), 0.0)
+            got_c, dgot_c = own_c + hc, ds_c + dhc
+            done_core.append(np.minimum(got_c, rc))
+            ddone_core.append(np.minimum(dgot_c, drc))
+            tsh = np.where(rc > 0, np.minimum(1.0, got_c / np.maximum(rc, EPS)), 0.0)
+            dtsh = np.where(drc > 0, np.minimum(1.0, dgot_c / np.maximum(drc, EPS)), 0.0)
+            trem, dtrem = trem * (1.0 - tsh), dtrem * (1.0 - dtsh)
+            rc, drc = rc - done_core[-1], drc - ddone_core[-1]
+            rr = np.maximum(rr - own_r - hr, 0.0)
+            drr = np.maximum(drr - ds_r - dhr, 0.0)
+            self.own_days[alive] += own_c + own_r + svc_d + oth
             self.services_out[alive] += svc_d
             self.hired_in[alive] += hired_hh
             self.hired_out[alive] += supplied
             self.avail_days[alive] += cap_w
             self.Lr.hired_days += hired_l
-            self.Lr.service_days += dserv
-        tot, dtot = np.maximum(need, EPS), np.maximum(dneed, EPS)
+            self.Lr.service_days += ds_c + ds_r
         key = {Q4: "w", Q2: "s", Q3: "h"}[q]
-        self.late[key][alive] = np.where(need > 0, done[1] / tot, 0.0)
-        self.missed[key][alive] = np.where(need > 0, rem / tot, 0.0)
-        self.dlate[key] = np.where(dneed > 0, ddone[1] / dtot, 0.0)
-        self.dmissed[key] = np.where(dneed > 0, drem / dtot, 0.0)
+        tot, dtot = np.maximum(core, EPS), np.maximum(dcore, EPS)
+        rtot, drtot = np.maximum(rest, EPS), np.maximum(drest, EPS)
+        self.late[key][alive] = np.where(core > 0, done_core[1] / tot, 0.0) + np.where(rest > 0, rr / rtot, 0.0)
+        self.missed[key][alive] = np.where(core > 0, rc / tot, 0.0)
+        self.dlate[key] = np.where(dcore > 0, ddone_core[1] / dtot, 0.0) + np.where(drest > 0, drr / drtot, 0.0)
+        self.dmissed[key] = np.where(dcore > 0, drc / dtot, 0.0)
         if self.lords_on:
             inst.services_shortfall(self, alive, svc_left)
 
@@ -610,6 +628,8 @@ class Model:
         cap = self._workers(alive) * p.days_slack_quarter
         last = getattr(self, "last_harvest", np.zeros(H.cap))[alive]
         thresh = last * 0.5 / p.thresh_bu_day
+        if q == Q1:
+            thresh = thresh + self._rest_days(self.A_win[alive] + self.A_spr[alive]) / Q
         cap_after = np.maximum(cap - thresh, 0.0)
         cloth_days_want = H.wool[alive] / p.wool_per_cloth * p.second_good_labour * 0.5
         own_cloth = np.minimum(cloth_days_want, cap_after)
@@ -649,18 +669,19 @@ class Model:
         ymax = np.array([p.Y_max_q1, p.Y_max_q2, p.Y_max_q3])[P.quality]
         base = ymax * self.ysat(P.N) * P.area
         hi = np.where(hold, P.holder, 0)
-        lw = p.pi_w * (self.missed["w"] + p.late_penalty_share * self.late["w"])
-        ls = p.pi_w * (self.missed["s"] + p.late_penalty_share * self.late["s"])
-        loss_h = p.pi_w * (self.missed["h"] + p.late_penalty_share * self.late["h"])
+        # late work (second sub-window) loses π_w of the crop; work never done loses that share of the crop
+        lw = np.minimum(1.0, self.missed["w"] + p.pi_w * self.late["w"])
+        ls = np.minimum(1.0, self.missed["s"] + p.pi_w * self.late["s"])
+        loss_h = np.minimum(1.0, self.missed["h"] + p.pi_w * self.late["h"])
         win = self.rot == 1
         loss_s = np.where(win, lw[hi], ls[hi])
         seedf = getattr(self, "seed_short", np.ones(H.cap))
         y_h = base * p.peasant_yield_ratio * self.W_hh[hi] * (1.0 - loss_s) * (1.0 - loss_h[hi]) * seedf[hi]
         y_h = np.where(hold, np.maximum(y_h, 0.0), 0.0)
         e = P.estate
-        dlw = p.pi_w * (self.dmissed["w"] + p.late_penalty_share * self.dlate["w"])
-        dls = p.pi_w * (self.dmissed["s"] + p.late_penalty_share * self.dlate["s"])
-        dl_h = p.pi_w * (self.dmissed["h"] + p.late_penalty_share * self.dlate["h"])
+        dlw = np.minimum(1.0, self.dmissed["w"] + p.pi_w * self.dlate["w"])
+        dls = np.minimum(1.0, self.dmissed["s"] + p.pi_w * self.dlate["s"])
+        dl_h = np.minimum(1.0, self.dmissed["h"] + p.pi_w * self.dlate["h"])
         dl_s = np.where(win, dlw[e], dls[e])
         dseed = getattr(self, "D_seed_short", np.ones(max(self.n_lords, 1)))
         y_d = np.where(dem, base * self.W_lord[e] * (1.0 - dl_s) * (1.0 - dl_h[e]) * dseed[e], 0.0)
@@ -762,24 +783,24 @@ class Model:
         H.grain[alive] -= paid
         self.flow["fodder"] += paid.sum()
         fed = np.where(fod > 0, paid / np.maximum(fod, EPS), 1.0)
-        H.oxen[alive] *= fed
+        H.oxen[alive] *= 1.0 - p.horse_share * (1.0 - fed)    # only horses depend on grain fodder
         hungry = H.cover[alive] < p.theta_h
         # B6h: hungry households cull a share of the herd (sheep, then oxen) in proportion to the shortfall
         cull = np.where(hungry, (p.theta_h - H.cover[alive]) / p.theta_h, 0.0)
-        dsh, dox = H.sheep[alive] * cull, H.oxen[alive] * cull * 0.5
+        severe = p.theta_h * 0.5
+        cull_ox = np.where(H.cover[alive] < severe, (severe - H.cover[alive]) / severe, 0.0)
+        dsh, dox = H.sheep[alive] * cull, H.oxen[alive] * cull_ox
         food = dsh * p.sheep_food_bu + dox * p.ox_food_bu
         H.sheep[alive] -= dsh
         H.oxen[alive] -= dox
         H.grain[alive] += food
         self.flow["culled"] += food.sum()
         tgt = self.ox_target[alive]
-        base = np.maximum(H.oxen[alive], p.herd_restock_floor * tgt)
-        grow = np.where(hungry, 0.0, p.herd_growth_cattle * base * np.maximum(1.0 - H.oxen[alive] / np.maximum(tgt, EPS), -1.0))
-        H.oxen[alive] = np.clip(H.oxen[alive] + grow, 0.0, np.maximum(tgt, H.oxen[alive] * 0.0))
+        # partial adjustment toward the target (breeding and implicit purchase), halved while hungry
+        rate = np.where(hungry, 0.5, 1.0)
+        H.oxen[alive] = np.clip(H.oxen[alive] + p.herd_growth_cattle * rate * (tgt - H.oxen[alive]), 0.0, None)
         scap = self.sheep_cap[alive]
-        sb = np.maximum(H.sheep[alive], p.herd_restock_floor * scap)
-        sg = np.where(hungry, 0.0, p.herd_growth_sheep * sb * (1.0 - H.sheep[alive] / np.maximum(scap, EPS)))
-        H.sheep[alive] = np.clip(H.sheep[alive] + sg, 0.0, scap)
+        H.sheep[alive] = np.clip(H.sheep[alive] + p.herd_growth_sheep * rate * (scap - H.sheep[alive]), 0.0, None)
         H.wool[alive] += H.sheep[alive] * p.wool_per_sheep
         if self.lords_on:
             dtgt = self.D_ara * p.oxen_per_team / p.acres_per_team

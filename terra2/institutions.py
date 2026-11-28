@@ -111,7 +111,8 @@ def dues_share(m):
 def claims_residual(m):
     if not m.lords_on:
         return 0.0
-    return m.L.claims.check()
+    from .lords import claims_residual as cr
+    return cr(m)
 
 
 # =================================================================================================
@@ -289,7 +290,7 @@ def succession(m):
         if m.lords_on:
             np.add.at(m.Lr.grain, H.lord[ext], H.grain[ext])
             np.add.at(m.Lr.cloth, H.lord[ext], H.cloth[ext])
-            m.L.claims_writeoff(m, ext)
+            claims_writeoff(m, ext)
         else:
             m.flow["escheat"] += float(H.grain[ext].sum())
             m.flow["cloth_escheat"] = m.flow.get("cloth_escheat", 0.0) + float(H.cloth[ext].sum())
@@ -515,32 +516,10 @@ def after_compact(m, remap):
         m.succeeded = r[r >= 0]
 
 
+
+
 # =================================================================================================
-# lords (filled in Bundle 1a.3)
+# lords, dues, tenure, resistance, enclosure (lords.py) and leases (leases.py)
 # =================================================================================================
-def init_lords(m):
-    raise NotImplementedError("Bundle 1a.3")
-
-
-def settle_obligations(m, alive):
-    raise NotImplementedError("Bundle 1a.3")
-
-
-def enforcement_quarter(m):
-    raise NotImplementedError("Bundle 1a.3")
-
-
-def services_due(m, alive, q):
-    raise NotImplementedError("Bundle 1a.3")
-
-
-def compliance(m, alive):
-    raise NotImplementedError("Bundle 1a.3")
-
-
-def services_shortfall(m, alive, left):
-    raise NotImplementedError("Bundle 1a.3")
-
-
-def annual(m):
-    raise NotImplementedError("Bundle 1a.3")
+from .lords import (init_lords, settle_obligations, enforcement_quarter, services_due, compliance,  # noqa: E402
+                    services_shortfall, annual, claims_writeoff)

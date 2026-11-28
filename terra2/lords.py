@@ -1,0 +1,539 @@
+"""Lords, dues, tenure, enforcement, resistance, flight, binding, lord options and enclosure (spec v1.2 §1.4-§1.8,
+§1.11). Called from ``institutions``; acts on the model ``m``.
+"""
+from __future__ import annotations
+
+import numpy as np
+
+from .register import CONST
+from .state import (NO_HOLDER, USE_ARABLE, USE_PASTURE, USE_WASTE, ST_SERF, ST_CUSTOMARY, ST_FREE, ST_DEMESNE,
+                    ST_LEASE_NEG, ST_LEASE_COMP, ST_VACANT, FIX_FIXED, FIX_ARBITRARY, RULE_COMP, CAT_LANDLESS)
+from . import leases as LS
+
+EPS = CONST["eps"]
+Q = CONST["quarters"]
+PEAK_Q = (CONST["Q4"], CONST["Q2"], CONST["Q3"])
+ROUTE_ARMS = ("a", "ad")
+ENCLOSURE_ARMS = ("d", "ad")
+LEASING_ARMS = ("L", "a", "d", "ad")
+
+
+def _inst():
+    from . import institutions as I
+    return I
+
+
+# ------------------------------------------------------------------ initial dues
+def init_lords(m):
+    P, H, p = m.P, m.H, m.p
+    I = _inst()
+    nl = m.n_lords
+    m.Lr.F[:] = p.F_l0
+    m.Lr.grain[:] = p.basket_grain * p.lord_maint
+    m.Lr.recv = np.zeros(nl)
+    m.Lr.rent_in = np.zeros(nl)
+    m.Lr.dues_in = np.zeros(nl)
+    m.Lr.services_val = np.zeros(nl)
+    m.Lr.lost = []
+    m.Lr.levy_age = np.zeros(nl, dtype=np.int64)
+    m.Lr.levied = np.zeros(nl, dtype=bool)
+    ara = P.use == USE_ARABLE
+    y_acre = float((I.ymax_of(m) * m.ysat(P.N) * p.peasant_yield_ratio)[ara].mean())
+    per_farm_acre = y_acre * (1.0 - p.fallow_share) * p.arable_share
+    dues_acre = m._corner("dues") * per_farm_acre * m.cfg.extraction_mult
+    if m.cfg.equalise:
+        dues_acre = (p.dues_share_en + p.dues_share_fr) * 0.5 * per_farm_acre * m.cfg.extraction_mult
+    m.dues_acre0 = dues_acre
+    serf = P.status == ST_SERF
+    cust = P.status == ST_CUSTOMARY
+    free = P.status == ST_FREE
+    P.dues_lab[:] = np.where(serf, dues_acre * P.area / m.w0, 0.0)
+    nominal = m.pg * m.P_level
+    P.dues_ua[:] = np.where(cust, dues_acre * P.area * nominal,
+                            np.where(free, dues_acre / p.villein_free_rent * P.area * nominal, 0.0))
+    # a customary base for every settled plot, used for allocations, negotiated leases and binding
+    P.custom_ua[:] = dues_acre * P.area * nominal
+    P.custom_ua[:] = np.where(free, P.dues_ua, P.custom_ua)
+    m.custom_lab_acre = dues_acre / m.w0
+    m.last_rent_acre = 0.0
+    m.bid_stats = []
+    m.enclosed_done = False
+    m.enclosure_year = int(p.enclosure_year)
+    H.lord[: H.n] = P.estate[np.clip(H.home[: H.n], 0, P.n - 1)]
+    m.Lr.oxen = (np.bincount(P.estate, P.area * (P.status == ST_DEMESNE) * ara, nl)
+                 * p.oxen_per_team / p.acres_per_team)
+    update_obligations(m)
+
+
+def p_enf(m):
+    return m.Lr.F / (m.Lr.F + m.p.r0 * m.S_v + EPS)
+
+
+def update_obligations(m):
+    """Per household: annual obligations (grain-equivalent), cash share d, coerced share χ, exaction share."""
+    H, P, p = m.H, m.P, m.p
+    n = H.cap
+    hold = P.holder >= 0
+    hi = np.where(hold, P.holder, 0)
+    nominal = max(m.pg * m.P_level, EPS)
+    ua = np.bincount(hi, P.dues_ua * hold, n) / nominal
+    rent = np.bincount(hi, P.rent * hold, n)
+    lab = np.bincount(hi, P.dues_lab * hold, n) * m.wage
+    weight = np.where(P.status == ST_SERF, 1.0, np.where(P.status == ST_CUSTOMARY, p.status_weight_customary, 0.0))
+    lab_w = np.bincount(hi, P.dues_lab * weight * hold, n) * m.wage
+    tot = ua + rent + lab
+    H.obligations[:n] = tot
+    H.owed_ua[:n] = np.bincount(hi, P.dues_ua * hold, n)
+    H.owed_rent[:n] = rent
+    H.chi[:n] = np.where(tot > 0, lab_w / np.maximum(tot, EPS), 0.0)
+    H.dcash[:n] = np.where(tot > 0, (ua + rent) / np.maximum(tot, EPS), 0.0)
+    bound = H.bound_until[:n] > m.year
+    H.chi[:n] = np.where(bound, 1.0, H.chi[:n])
+    eh = getattr(m, "expected_harvest_hh", np.zeros(0))
+    exp_out = np.maximum(eh[:n] if eh.size >= n else np.zeros(n), EPS)
+    m.exaction_share = np.clip(tot / exp_out, 0.0, 1.0)
+
+
+# ------------------------------------------------------------------ quarterly
+def services_due(m, alive, q):
+    """Labour services owed this peak quarter (a third of the year's days in each peak quarter)."""
+    P = m.P
+    hold = P.holder >= 0
+    hi = np.where(hold, P.holder, 0)
+    days = np.bincount(hi, P.dues_lab * hold, m.H.cap)
+    return days[alive] / len(PEAK_Q)
+
+
+def compliance(m, alive):
+    pe = p_enf(m)
+    return (pe + (1.0 - pe) * m.p.p_u)[m.H.lord[alive]]
+
+
+def services_shortfall(m, alive, left):
+    """Undelivered services become arrears at the posted wage (a registered claim, L3)."""
+    owed = left * m.wage
+    m.H.arrears[alive] += owed
+    np.add.at(m.Lr.recv, m.H.lord[alive], owed)
+
+
+def enforcement_quarter(m):
+    """Lords pay c_e per tenant each quarter; unpaid enforcement decays at δ_s. S_v decays toward S_v(0)."""
+    P, p = m.P, m.p
+    tenants = np.bincount(P.estate, (P.holder >= 0) & ((P.status == ST_SERF) | (P.status == ST_CUSTOMARY)), m.n_lords)
+    cost = p.c_e * tenants
+    paid = np.minimum(m.Lr.grain, cost)
+    m.Lr.grain -= paid
+    m.flow["lord_use"] += paid.sum()
+    short = np.where(cost > 0, 1.0 - paid / np.maximum(cost, EPS), 0.0)
+    m.Lr.F *= 1.0 - p.delta_s * short
+    m.S_v += p.delta_s * (m.S_v0 - m.S_v)
+
+
+def settle_obligations(m, alive):
+    """At the harvest session: UA dues (as grain at the posted nominal price), rents and arrears are paid out of
+    grain; shortfalls become arrears (L3). Dues are paid before anything else (§1.7)."""
+    H, p = m.H, m.p
+    update_obligations(m)
+    nominal = max(m.pg * m.P_level, EPS)
+    due = H.owed_ua[alive] / nominal + H.owed_rent[alive]
+    pay_now = np.clip(H.grain[alive], 0.0, due)
+    # arrears are repaid only out of grain above the year's food and seed
+    spare = np.maximum(H.grain[alive] - pay_now - p.basket_grain * m._ae(alive) - m.seed_need[alive], 0.0)
+    to_arrears = np.minimum(spare, H.arrears[alive])
+    pay = pay_now + to_arrears
+    H.grain[alive] -= pay
+    H.arrears[alive] -= to_arrears
+    H.arrears[alive] += np.maximum(due - pay, 0.0)
+    H.dues_paid[alive] = pay
+    lords = H.lord[alive]
+    np.add.at(m.Lr.grain, lords, pay)
+    np.add.at(m.Lr.recv, lords, np.maximum(due - pay, 0.0) - to_arrears)
+    rent_part = np.minimum(pay, H.owed_rent[alive])
+    m.Lr.rent_in[:] = np.bincount(lords, rent_part, m.n_lords)
+    m.Lr.dues_in[:] = np.bincount(lords, pay - rent_part, m.n_lords)
+
+
+def claims_writeoff(m, hh):
+    """Arrears of extinct, exiting or fleeing households are written off on both sides (L3)."""
+    H = m.H
+    np.subtract.at(m.Lr.recv, H.lord[hh], H.arrears[hh])
+    H.arrears[hh] = 0.0
+
+
+def claims_residual(m):
+    H = m.H
+    live = np.flatnonzero(H.alive[: H.n])
+    debt = float(H.arrears[live].sum())
+    cred = float(m.Lr.recv.sum())
+    return abs(debt - cred) / max(abs(debt) + abs(cred), 1.0)
+
+
+# ------------------------------------------------------------------ annual
+def annual(m):
+    H, P, p = m.H, m.P, m.p
+    I = _inst()
+    rng = m.rng["behaviour"]
+    m.counters.setdefault("sales", 0)
+    update_obligations(m)
+    _write_off_default(m)
+    lost = _exits(m) + _flight(m)
+    _binding(m, lost)
+    offered = _succession_events(m)
+    _lord_options(m)
+    _withholding(m)
+    offered = np.concatenate([offered, _enclosure(m), _lease_expiry(m)])
+    arm = m.arm_now
+    vac = np.flatnonzero((P.status == ST_VACANT) & (P.use != USE_WASTE) & (P.holder == NO_HOLDER))
+    if arm in LEASING_ARMS:
+        offered = np.unique(np.concatenate([offered, vac, _lease_out_demesne(m)])).astype(np.int64)
+        unsold = LS.auction(m, offered, "auction")
+        rest = LS.negotiated(m, unsold)
+        # unlet demesne returns to hand; unlet tenancies stay vacant
+        P.status[rest] = np.where(P.status[rest] == ST_DEMESNE, ST_DEMESNE, ST_VACANT)
+        P.holder[rest] = NO_HOLDER
+        LS.distress_sales(m)
+        I.subdivide_for_pending(m)
+    else:
+        P.status[offered] = np.where(P.status[offered] == ST_DEMESNE, ST_DEMESNE, ST_VACANT)
+        I.allocate_vacant_customary(m)
+    _update_chi_l(m)
+    _political_accumulation(m)
+
+
+def _write_off_default(m):
+    H, p = m.H, m.p
+    live = np.flatnonzero(H.alive[: H.n])
+    w = H.arrears[live] * p.default_rate
+    H.arrears[live] -= w
+    np.subtract.at(m.Lr.recv, H.lord[live], w)
+
+
+def _release(m, hh):
+    """Plots of these households become vacant; arrears are written off."""
+    P = m.P
+    mine = np.isin(P.holder, hh)
+    P.holder[mine] = NO_HOLDER
+    P.status[mine] = np.where(P.status[mine] == ST_DEMESNE, ST_DEMESNE, ST_VACANT)
+    P.rent[mine] = 0.0
+    P.lease_left[mine] = 0.0
+    P.dues_lab[mine] = 0.0
+    P.dues_ua[mine] = np.where(P.bought[mine], 0.0, P.custom_ua[mine])
+    P.bought[mine] = False
+    claims_writeoff(m, hh)
+
+
+def _exits(m):
+    H, p = m.H, m.p
+    live = np.flatnonzero(H.alive[: H.n])
+    obl = np.maximum(H.obligations[live], EPS)
+    out = live[(H.arrears[live] > p.theta_a * obl) & (m.held_area[live] > 0)]
+    if out.size:
+        _release(m, out)
+        m.counters["exits"] += int(out.size)
+    return list(out)
+
+
+def _flight(m):
+    """Tenants facing binding or excess exaction flee with probability f0 (1 − C_l) × hardship (§1.11)."""
+    H, P, p, rng = m.H, m.P, m.p, m.rng["behaviour"]
+    live = np.flatnonzero(H.alive[: H.n])
+    hold = P.holder >= 0
+    hi = np.where(hold, P.holder, 0)
+    cust = (P.status == ST_SERF) | (P.status == ST_CUSTOMARY)
+    over = np.bincount(hi, hold & cust & (P.dues_ua > P.custom_ua * (1.0 + p.w_star)), H.cap)[live] > 0
+    bound = H.bound_until[live] > m.year
+    face = (over | bound) & (m.held_area[live] > 0)
+    hard = np.maximum(0.0, 1.0 - H.cover[live])
+    pr = p.f0 * (1.0 - m.C_l) * hard
+    go = live[face & (rng.random(live.size) < pr)]
+    if go.size:
+        _release(m, go)
+        H.bound_until[go] = 0
+        m.counters["flights"] += int(go.size)
+    return list(go)
+
+
+def _binding(m, lost):
+    """After losing tenants the lord tries once per lost tenant to re-bind the household to a vacant plot on
+    serf status for one generation, with P_bind = logistic(β_b (F_l − r0 S_v) + c_C C_l) (§1.4)."""
+    if not lost:
+        return
+    H, P, p, rng = m.H, m.P, m.p, m.rng["behaviour"]
+    lost = np.array(lost, dtype=np.int64)
+    lost = lost[H.alive[lost]]
+    if lost.size == 0:
+        return
+    l = H.lord[lost]
+    z = p.beta_b * (m.Lr.F[l] - p.r0 * m.S_v[l]) + p.c_C * m.C_l
+    pb = 1.0 / (1.0 + np.exp(-z))
+    tries = lost[rng.random(lost.size) < pb]
+    for h in tries:
+        e = H.lord[h]
+        vac = np.flatnonzero((P.status == ST_VACANT) & (P.estate == e) & (P.use != USE_WASTE))
+        if vac.size == 0:
+            continue
+        pl = vac[0]
+        P.holder[pl] = h
+        P.status[pl] = ST_SERF
+        P.fixity[pl] = FIX_ARBITRARY
+        P.dues_lab[pl] = m.custom_lab_acre * P.area[pl]
+        P.dues_ua[pl] = 0.0
+        H.bound_until[h] = m.year + int(p.H_her)
+        H.home[h] = P.cell[pl]
+        m.counters["bindings"] += 1
+
+
+def _succession_events(m):
+    """Entry fines at succession; route (a) conversions of arbitrary plots to competitive leases."""
+    H, P, p, rng = m.H, m.P, m.p, m.rng["behaviour"]
+    heirs = getattr(m, "succeeded", np.zeros(0, dtype=np.int64))
+    heirs = heirs[H.alive[heirs]] if heirs.size else heirs
+    offered = []
+    if heirs.size == 0:
+        return np.zeros(0, dtype=np.int64)
+    nominal = max(m.pg * m.P_level, EPS)
+    route = m.arm_now in ROUTE_ARMS
+    rent_acre = m.last_rent_acre
+    chi_l = m.Lr.chi
+    for h in heirs:
+        pl = np.flatnonzero((P.holder == h) & ((P.status == ST_SERF) | (P.status == ST_CUSTOMARY)))
+        if pl.size == 0:
+            continue
+        dues_v = P.dues_ua[pl] / nominal + P.dues_lab[pl] * m.wage
+        arb = P.fixity[pl] == FIX_ARBITRARY
+        mult = np.where(arb, p.fine_mult_arb, p.fine_mult_fixed)
+        fine = float((mult * dues_v).sum())
+        paid = min(max(H.grain[h], 0.0), fine)
+        H.grain[h] -= paid
+        m.Lr.grain[H.lord[h]] += paid
+        if fine > paid:
+            H.arrears[h] += fine - paid
+            m.Lr.recv[H.lord[h]] += fine - paid
+        if not route:
+            continue
+        e = H.lord[h]
+        weight = np.where(P.status[pl] == ST_SERF, 1.0, p.status_weight_customary)
+        exp_rent = (rent_acre if rent_acre > 0 else 0.0) * P.area[pl]
+        if rent_acre <= 0:
+            exp_rent = p.phi * LS.expected_plot_crop(m, pl)
+        conv = arb & (weight >= p.theta_rev) & (chi_l[e] < p.theta_chi) & (exp_rent > dues_v + mult * dues_v / np.maximum(m._corner("lease_mean"), 1.0))
+        court = (P.status[pl] == ST_CUSTOMARY) & (rng.random(pl.size) < m.S_v[e] * p.c_court)
+        conv = conv & ~court
+        if conv.any():
+            c = pl[conv]
+            P.holder[c] = NO_HOLDER
+            P.status[c] = ST_VACANT
+            P.dues_ua[c] = 0.0
+            P.dues_lab[c] = 0.0
+            offered.extend(c.tolist())
+            m.counters["conversions"] += int(c.size)
+            m.events.append((m.year, "conversion", int(c.size)))
+    return np.array(offered, dtype=np.int64)
+
+
+def _withholding(m):
+    """Estates whose demanded dues exceed custom × (1 + w*) withhold together with probability S_v; withholding
+    succeeds if the levy fails (probability 1 − P_enf). Unresisted levies become custom after custom_lag years."""
+    P, p, rng = m.P, m.p, m.rng["behaviour"]
+    hold = (P.holder >= 0) & ((P.status == ST_SERF) | (P.status == ST_CUSTOMARY))
+    over = np.bincount(P.estate, hold & (P.dues_ua > P.custom_ua * (1.0 + p.w_star)), m.n_lords) > 0
+    pe = p_enf(m)
+    for e in np.flatnonzero(over):
+        if rng.random() < m.S_v[e]:
+            m.counters["withholds"] += 1
+            if rng.random() > pe[e]:
+                sel = hold & (P.estate == e)
+                P.dues_ua[sel] = np.minimum(P.dues_ua[sel], P.custom_ua[sel])
+                m.S_v[e] = min(1.0, m.S_v[e] + p.g_s)
+                m.Lr.levy_age[e] = 0
+                continue
+    lev = m.Lr.levied
+    m.Lr.levy_age[lev] += 1
+    ripe = lev & (m.Lr.levy_age >= p.custom_lag)
+    for e in np.flatnonzero(ripe):
+        sel = hold & (P.estate == e)
+        P.custom_ua[sel] = np.maximum(P.custom_ua[sel], P.dues_ua[sel])
+        m.Lr.levied[e] = False
+        m.Lr.levy_age[e] = 0
+
+
+def _enclosure(m):
+    """Route (d): at the drawn year, a share s_enc of each estate's customary plots, in contiguous blocks
+    nearest the manor, becomes demesne offered on competitive leases. Holders keep herd and grain."""
+    P, p = m.P, m.p
+    if m.arm_now not in ENCLOSURE_ARMS or m.enclosed_done or m.year < m.enclosure_year:
+        return np.zeros(0, dtype=np.int64)
+    m.enclosed_done = True
+    out = []
+    for e in range(m.n_lords):
+        c = np.flatnonzero((P.estate == e) & ((P.status == ST_CUSTOMARY) | (P.status == ST_SERF)))
+        k = int(np.rint(p.s_enc * c.size))
+        if k == 0:
+            continue
+        take = c[np.argsort(P.cell[c])][:k]
+        out.extend(take.tolist())
+    out = np.array(out, dtype=np.int64)
+    holders = np.unique(P.holder[out][P.holder[out] >= 0])
+    P.enclosed[out] = True
+    P.holder[out] = NO_HOLDER
+    P.status[out] = ST_DEMESNE
+    P.dues_ua[out] = 0.0
+    P.dues_lab[out] = 0.0
+    m.dispossessed = holders
+    m.events.append((m.year, "enclosure", int(out.size)))
+    return out
+
+
+def _lease_expiry(m):
+    P = m.P
+    lease = (P.status == ST_LEASE_COMP) | (P.status == ST_LEASE_NEG)
+    P.lease_left[lease] -= 1.0
+    exp = np.flatnonzero(lease & (P.lease_left <= 0))
+    if exp.size:
+        P.holder[exp] = NO_HOLDER
+        P.status[exp] = ST_VACANT
+        P.rent[exp] = 0.0
+    return exp
+
+
+def _lease_out_demesne(m):
+    """L-lease is decided in _lord_options; this returns the plots chosen this year."""
+    out = getattr(m, "lease_out_now", np.zeros(0, dtype=np.int64))
+    m.lease_out_now = np.zeros(0, dtype=np.int64)
+    return out
+
+
+def _update_chi_l(m):
+    """χ_l: the share of a lord's income from extra-economic claims (dues and services) (§1.4)."""
+    Lr = m.Lr
+    serv = Lr.service_days * m.wage
+    hired_out = Lr.harvest * np.where(Lr.hired_days + Lr.service_days > 0,
+                                      Lr.hired_days / np.maximum(Lr.hired_days + Lr.service_days, EPS), 0.0)
+    extra = Lr.dues_in + serv
+    econ = Lr.rent_in + hired_out
+    Lr.chi[:] = np.where(extra + econ > 0, extra / np.maximum(extra + econ, EPS), 1.0)
+    Lr.income[:] = extra + econ + (Lr.harvest - hired_out)
+    Lr.income_extra[:] = extra
+
+
+def _political_accumulation(m):
+    """P_l = p0 · income · (mean rival F / own F)^p1, spent (consumed) each year (§1.4)."""
+    Lr, p = m.Lr, m.p
+    rel = np.where(Lr.F > 0, Lr.F.mean() / np.maximum(Lr.F, EPS), 1.0)
+    spend = np.minimum(np.maximum(Lr.grain, 0.0), p.p0 * np.maximum(Lr.income, 0.0) * rel ** p.p1)
+    Lr.grain -= spend
+    m.flow["lord_use"] += spend.sum()
+
+
+def _lord_options(m):
+    """One option per lord per year: the best affordable by annualised net yield (§1.4)."""
+    H, P, p = m.H, m.P, m.p
+    I = _inst()
+    nl = m.n_lords
+    Lr = m.Lr
+    nominal = max(m.pg * m.P_level, EPS)
+    rho = p.rho_l
+    pe = p_enf(m)
+    tenant_mask = (P.holder >= 0) & ((P.status == ST_SERF) | (P.status == ST_CUSTOMARY))
+    tenants = np.bincount(P.estate, tenant_mask, nl)
+    ua = np.bincount(P.estate, P.dues_ua * tenant_mask, nl) / nominal
+    live = np.flatnonzero(H.alive[: H.n])
+    ok_share = np.bincount(H.lord[live], H.arrears[live] <= 0, nl) / np.maximum(np.bincount(H.lord[live], minlength=nl), 1)
+    # L-levy
+    levy = p.dues_step * ua * ok_share * (1.0 - m.S_v * (1.0 - pe))
+    # L-col: a block of frontier plots settled on customary tenure
+    front = np.flatnonzero(P.use == USE_WASTE)
+    k = int(p.col_block)
+    acres_block = float(P.area[front[:k]].sum()) if front.size else 0.0
+    col = np.full(nl, -np.inf)
+    if front.size >= 1:
+        dues_new = m.dues_acre0 * acres_block
+        col[:] = dues_new - rho * p.col_cost * acres_block
+    # L-buy: plots vacant this year whose expected rent exceeds dues
+    vac = np.flatnonzero((P.status == ST_VACANT) & (P.use != USE_WASTE))
+    rent_acre = m.last_rent_acre
+    buy = np.full(nl, -np.inf)
+    if vac.size and m.arm_now in LEASING_ARMS:
+        exp_r = (rent_acre * P.area[vac]) if rent_acre > 0 else p.phi * LS.expected_plot_crop(m, vac)
+        gain = exp_r - P.custom_ua[vac] / nominal
+        best = np.full(nl, -np.inf)
+        np.maximum.at(best, P.estate[vac], gain)
+        buy = best
+    # L-coerce
+    dF = p.coerce_step * Lr.F
+    pe_new = (Lr.F + dF * p.levy_eff) / (Lr.F + dF * p.levy_eff + p.r0 * m.S_v + EPS)
+    coerce = (pe_new - pe) * m.S_v * ua * p.dues_step + 0.0 - p.c_e * tenants * Q * p.coerce_step
+    # L-improve: only where demesne is worked mainly by hired labour
+    tot = Lr.hired_days + Lr.service_days
+    hired_share = np.where(tot > 0, Lr.hired_days / np.maximum(tot, EPS), 0.0)
+    dem_ara = np.bincount(P.estate, P.area * (P.status == ST_DEMESNE) * (P.use == USE_ARABLE), nl)
+    meanN = np.bincount(P.estate, P.N * (P.status == ST_DEMESNE), nl) / np.maximum(np.bincount(P.estate, P.status == ST_DEMESNE, nl), 1)
+    dYdN = p.Y_max_q2 * p.K_N / (meanN + p.K_N) ** 2
+    improve = np.where(hired_share > 0.5,
+                       p.improve_N * dYdN * dem_ara * (1.0 - p.fallow_share) * I.annuity(m, p.H_her) * rho
+                       - rho * p.improve_cost_share * p.col_cost * dem_ara, -np.inf)
+    # L-lease: demesne in hand whose expected rent beats in-hand net yield
+    lease = np.full(nl, -np.inf)
+    if m.arm_now in LEASING_ARMS:
+        dem = np.flatnonzero((P.status == ST_DEMESNE) & (P.holder == NO_HOLDER) & (P.use != USE_WASTE))
+        if dem.size:
+            exp_r = (rent_acre * P.area[dem]) if rent_acre > 0 else p.phi * LS.expected_plot_crop(m, dem)
+            inhand = LS.expected_plot_crop(m, dem) - LS.plot_labour(m, dem) * m.wage * hired_share[P.estate[dem]]
+            gain = exp_r - inhand
+            g = np.full(nl, -np.inf)
+            np.maximum.at(g, P.estate[dem], gain)
+            lease = g
+            m._lease_gain = (dem, gain)
+    opts = np.vstack([levy, col, buy, coerce, improve, lease])
+    best = opts.argmax(axis=0)
+    val = opts.max(axis=0)
+    budget = Lr.grain - p.basket_grain * p.lord_maint
+    m.lease_out_now = np.zeros(0, dtype=np.int64)
+    chosen_lease = []
+    for e in range(nl):
+        if not np.isfinite(val[e]) or val[e] <= 0:
+            continue
+        b = best[e]
+        if b == 0:
+            sel = tenant_mask & (P.estate == e)
+            P.dues_ua[sel] *= 1.0 + p.dues_step
+            Lr.levied[e] = True
+        elif b == 1 and budget[e] >= p.col_cost * acres_block:
+            fr = np.flatnonzero(P.use == USE_WASTE)[:k]
+            Lr.grain[e] -= p.col_cost * acres_block
+            m.flow["lord_use"] += p.col_cost * acres_block
+            P.use[fr] = USE_ARABLE
+            P.status[fr] = ST_VACANT
+            P.estate[fr] = e
+            P.N[fr] = m.N_eq[0]
+            P.custom_ua[fr] = m.dues_acre0 * P.area[fr] * nominal
+            P.dues_ua[fr] = P.custom_ua[fr]
+            m.counters["colonised"] += int(fr.size)
+        elif b == 2:
+            cand = vac[(P.estate[vac] == e)]
+            if cand.size:
+                pl = cand[0]
+                price = P.custom_ua[pl] / nominal / max(rho, EPS)
+                if budget[e] >= price:
+                    Lr.grain[e] -= price
+                    m.flow["lord_use"] += price
+                    P.status[pl] = ST_DEMESNE
+        elif b == 3 and budget[e] >= p.c_e * tenants[e] * Q * p.coerce_step:
+            Lr.F[e] += dF[e] * p.levy_eff
+            cost = p.c_e * tenants[e] * Q * p.coerce_step
+            Lr.grain[e] -= cost
+            m.flow["lord_use"] += cost
+        elif b == 4:
+            sel = (P.estate == e) & (P.status == ST_DEMESNE) & (P.use == USE_ARABLE)
+            cost = p.improve_cost_share * p.col_cost * float(P.area[sel].sum())
+            if budget[e] >= cost:
+                P.N[sel] += p.improve_N
+                Lr.grain[e] -= cost
+                m.flow["lord_use"] += cost
+        elif b == 5:
+            dem, gain = m._lease_gain
+            mine = dem[(P.estate[dem] == e) & (gain > 0)]
+            cap = max(1, int(np.ceil(p.lease_out_cap * np.count_nonzero(P.estate[dem] == e))))
+            chosen_lease.extend(mine[:cap].tolist())
+    m.lease_out_now = np.array(chosen_lease, dtype=np.int64)
+    m.lord_choice = best
