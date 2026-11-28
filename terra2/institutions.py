@@ -101,6 +101,22 @@ def market_allocated_area(m):
     return a
 
 
+def non_dispossessed(m):
+    """Market-allocated share and wage share on the non-dispossessed subset (arms d, ad; spec §4)."""
+    P, H = m.P, m.H
+    if not P.enclosed.any():
+        return np.nan, np.nan
+    farm = (P.use != USE_WASTE) & ~P.enclosed
+    comp = ((P.status == ST_LEASE_COMP) | ((P.status == ST_FREE) & P.bought)) & farm
+    share = float((P.area * comp).sum() / max((P.area * farm).sum(), EPS))
+    live = np.flatnonzero(H.alive[: H.n])
+    disp = getattr(m, "dispossessed", np.zeros(0, dtype=np.int64))
+    keep = live[~np.isin(live, disp)]
+    days = m.own_days[keep].sum() + m.hired_in[keep].sum()
+    wage = float(m.hired_in[keep].sum() / max(days, EPS))
+    return share, wage
+
+
 def dues_share(m):
     if not m.lords_on:
         return 0.0

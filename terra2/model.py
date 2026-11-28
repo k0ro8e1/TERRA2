@@ -54,6 +54,7 @@ class Config:
     force_failure_year: int = -1   # N10 unit check
     extraction_mult: float = 1.0   # F2 unit check
     overrides: dict = field(default_factory=dict)
+    ua_scale: float = 1.0          # UA-rescaling invariance check
     record_hh: bool = False
     burn_in: bool = True
 
@@ -227,7 +228,7 @@ class Model:
         self.wg_weight = 1.0 - p.second_good_share
         self.wc_weight = p.second_good_share / self.pc
         self.wage = self.w0
-        self.P_level, self.pi_regime = 1.0, 0
+        self.P_level, self.pi_regime = cfg.ua_scale, 0
         # herd at target ----------------------------------------------------------------------
         self._annual_aggregates()
         H.oxen[idx] = self.ox_target[idx]
@@ -402,7 +403,8 @@ class Model:
                    "kappa_mean", "comp_share", "W", "plague", "P_level", "yield_acre", "dues_share",
                    "holdings_lt_hstar", "holdings_ge_18", "colonised", "subdivided", "S_v", "F_mean",
                    "flights", "bindings", "withholds", "conversions", "exits", "leases_comp", "sown_area",
-                   "missed", "labour_used_share", "byemp_days", "celibacy", "hh_size")
+                   "missed", "labour_used_share", "byemp_days", "celibacy", "hh_size", "harvest", "stocks_pre",
+                   "pg_post", "mkt_land_nd", "wage_share_nd", "dues_real_acre", "binding_serf", "wage_income_landless")
 
     def run(self, years=None):
         years = years or self.cfg.years
@@ -464,6 +466,7 @@ class Model:
             self._slack_work(q, alive)
         if q == Q3:
             mkt.goods_session(self, alive)
+            self.stocks_pre = float(self.H.grain[alive].sum() + self.Lr.grain.sum())
             self._harvest(alive)
             mkt.settle_harvest_wages(self, alive)
             if self.lords_on:
@@ -471,6 +474,8 @@ class Model:
         if q == Q4:
             self._sow(alive)
         mkt.goods_session(self, alive)
+        if q == Q3:
+            self.pg_post = self.pg
         self._consume(alive)
         if self.lords_on:
             inst.enforcement_quarter(self)
@@ -990,6 +995,18 @@ class Model:
         r["byemp_days"].append(float(self.byemp[live].sum() / max(live.size, 1)))
         r["celibacy"].append(float(H.celibs[live].sum() / max(H.celibs[live].sum() + H.adults[live].sum(), 1)))
         r["hh_size"].append(pop / max(live.size, 1))
+        r["harvest"].append(float(self.flow["harvest"]))
+        r["stocks_pre"].append(getattr(self, "stocks_pre", 0.0))
+        r["pg_post"].append(getattr(self, "pg_post", self.pg))
+        nd_mkt, nd_wage = inst.non_dispossessed(self)
+        r["mkt_land_nd"].append(nd_mkt)
+        r["wage_share_nd"].append(nd_wage)
+        nominal = max(self.pg * self.P_level, EPS)
+        cust = (P.status == ST_CUSTOMARY) & (P.holder >= 0)
+        r["dues_real_acre"].append(float((P.dues_ua * cust).sum() / nominal / max((P.area * cust).sum(), EPS)))
+        r["binding_serf"].append(float(((P.status == ST_SERF) & (P.holder >= 0)).sum()))
+        ll = live[~holders]
+        r["wage_income_landless"].append(float(self.hired_out[ll].sum() * self.wage / max(ll.size, 1)) if ll.size else 0.0)
 
     # per-household arrays held on the model (not in Households) that survive across years
     _HH_MODEL_ARRAYS = ("held_area", "last_harvest", "seed_need", "A_win", "A_spr", "A_fal", "A_ara", "A_pas",

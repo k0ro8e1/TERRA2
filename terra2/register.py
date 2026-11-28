@@ -246,7 +246,7 @@ CONST = {
     "quarters": 4, "subwindows": 2, "ha_per_acre": 0.4047, "acres_per_ha": 2.4711,
     "Q1": 0, "Q2": 1, "Q3": 2, "Q4": 3, "per_100": 100, "years_per_century": 100, "bisect_iter": 60,
     "phi1": 0.6180339887, "phi2": 0.4142135624, "z90": 1.645, "plough_quarters": 2, "abort_floor": 0.5,
-    "h7_mult": 1.8, "kg_per_t": 1000, "days_per_year": 365, "tiny": 1e-3, "eps": 1e-12, "n_hh_default": 2000, "years_default": 600,
+    "h7_mult": 1.8, "kg_per_t": 1000, "days_per_year": 365, "tiny": 1e-3, "eps": 1e-12, "n_hh_default": 2000, "years_default": 600, "ledger_tol": 1e-9, "h8_window": 11, "min_obs": 5,
 }
 
 # ------------------------------------------------------------------------------------------------
