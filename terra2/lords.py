@@ -16,6 +16,8 @@ PEAK_Q = (CONST["Q4"], CONST["Q2"], CONST["Q3"])
 ROUTE_ARMS = ("a", "ad")
 ENCLOSURE_ARMS = ("d", "ad")
 LEASING_ARMS = ("L", "a", "d", "ad")
+OPTIONS = ("levy", "col", "buy", "coerce", "improve", "lease")
+O_LEVY, O_COL, O_BUY, O_COERCE, O_IMPROVE, O_LEASE = range(len(OPTIONS))
 
 
 def _inst():
@@ -494,11 +496,11 @@ def _lord_options(m):
         if not np.isfinite(val[e]) or val[e] <= 0:
             continue
         b = best[e]
-        if b == 0:
+        if b == O_LEVY:
             sel = tenant_mask & (P.estate == e)
             P.dues_ua[sel] *= 1.0 + p.dues_step
             Lr.levied[e] = True
-        elif b == 1 and budget[e] >= p.col_cost * acres_block:
+        elif b == O_COL and budget[e] >= p.col_cost * acres_block:
             fr = np.flatnonzero(P.use == USE_WASTE)[:k]
             Lr.grain[e] -= p.col_cost * acres_block
             m.flow["lord_use"] += p.col_cost * acres_block
@@ -509,7 +511,7 @@ def _lord_options(m):
             P.custom_ua[fr] = m.dues_acre0 * P.area[fr] * nominal
             P.dues_ua[fr] = P.custom_ua[fr]
             m.counters["colonised"] += int(fr.size)
-        elif b == 2:
+        elif b == O_BUY:
             cand = vac[(P.estate[vac] == e)]
             if cand.size:
                 pl = cand[0]
@@ -518,19 +520,19 @@ def _lord_options(m):
                     Lr.grain[e] -= price
                     m.flow["lord_use"] += price
                     P.status[pl] = ST_DEMESNE
-        elif b == 3 and budget[e] >= p.c_e * tenants[e] * Q * p.coerce_step:
+        elif b == O_COERCE and budget[e] >= p.c_e * tenants[e] * Q * p.coerce_step:
             Lr.F[e] += dF[e] * p.levy_eff
             cost = p.c_e * tenants[e] * Q * p.coerce_step
             Lr.grain[e] -= cost
             m.flow["lord_use"] += cost
-        elif b == 4:
+        elif b == O_IMPROVE:
             sel = (P.estate == e) & (P.status == ST_DEMESNE) & (P.use == USE_ARABLE)
             cost = p.improve_cost_share * p.col_cost * float(P.area[sel].sum())
             if budget[e] >= cost:
                 P.N[sel] += p.improve_N
                 Lr.grain[e] -= cost
                 m.flow["lord_use"] += cost
-        elif b == 5:
+        elif b == O_LEASE:
             dem, gain = m._lease_gain
             mine = dem[(P.estate[dem] == e) & (gain > 0)]
             cap = max(1, int(np.ceil(p.lease_out_cap * np.count_nonzero(P.estate[dem] == e))))

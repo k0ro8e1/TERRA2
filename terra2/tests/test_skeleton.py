@@ -19,7 +19,7 @@ ALLOWED = {0, 1, -1, 2, 0.0, 1.0, -1.0, 0.5}
 def test_register_counts_and_ceiling():
     R = build_stage1a()
     core, hh = R.check_ceiling("core"), R.check_ceiling("hh")
-    assert core["fr"] == 30 and hh["fr"] == 32          # spec v1.2 §3.1
+    assert core["fr"] == 31 and hh["fr"] == 33          # spec v1.2 §3.1 + D-1 wool_saving
     assert core["pending"] == 0 and hh["pending"] == 0  # Bundle 1a.1 done criterion
 
 

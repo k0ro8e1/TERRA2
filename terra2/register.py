@@ -173,6 +173,7 @@ _FR = [
     ("f0", "§1.11", 0.05, "per yr", "base flight rate under full hardship and no lord cohesion"),
     ("eta_n", "D1", 1.0, "", "household formation proportional to vacant niches per candidate"),
     ("eta_w", "D2", 1.0, "", "landless formation proportional to wage opportunity"),
+    ("wool_saving", "T1", 0.5, "share", "D-1: labour saved per composite unit when made from own wool (unsourced; swept)"),
 ]
 _FR_HH = [
     ("eta_d", "D1h", 1.0, "", "servant dismissals proportional to the grain-price rise"),

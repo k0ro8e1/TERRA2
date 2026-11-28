@@ -542,6 +542,15 @@ class Model:
         per_sw = p.team_days_year / (SW * CONST["plough_quarters"]) / p.oxen_per_team
         oxen = H.oxen[alive] if self.cfg.herd_feed_link else self.ox_target[alive]
         ox_tday, dox = oxen * per_sw, self.Lr.oxen * per_sw
+        # pooled plough teams (SRC-A §5): ox-days an owner does not need go to neighbours on the same estate
+        est = H.lord[alive]
+        nl_ = max(self.n_lords, 1)
+        surplus = np.maximum(ox_tday - team, 0.0)
+        lack = np.maximum(team - ox_tday, 0.0)
+        S_e = np.bincount(est, surplus, nl_)
+        D_e = np.bincount(est, lack, nl_)
+        fill = np.where(D_e > 0, np.minimum(1.0, S_e / np.maximum(D_e, EPS)), 0.0)
+        ox_tday = np.minimum(ox_tday, team) + lack * fill[est] + np.maximum(ox_tday - team, 0.0) * (1.0 - np.where(S_e > 0, np.minimum(1.0, D_e / np.maximum(S_e, EPS)), 0.0)[est])
         services = inst.services_due(self, alive, q) if self.lords_on else np.zeros(alive.size)
         coerced = H.rule[alive] == RULE_COERCED
         compl = inst.compliance(self, alive) if self.lords_on else np.ones(alive.size)
@@ -630,20 +639,22 @@ class Model:
         thresh = last * 0.5 / p.thresh_bu_day
         if q == Q1:
             thresh = thresh + self._rest_days(self.A_win[alive] + self.A_spr[alive]) / Q
-        cap_after = np.maximum(cap - thresh, 0.0)
-        cloth_days_want = H.wool[alive] / p.wool_per_cloth * p.second_good_labour * 0.5
-        own_cloth = np.minimum(cloth_days_want, cap_after)
-        spare = cap_after - own_cloth
-        deficit = cloth_days_want - own_cloth
-        lord_def = self.Lr.wool / p.wool_per_cloth * p.second_good_labour * 0.5
-        hired_hh, hired_l, supplied = mkt.labour_session(self, alive, deficit, lord_def, spare, q)
-        made = (own_cloth + hired_hh) / p.second_good_labour
-        wool_used = made * p.wool_per_cloth
-        H.wool[alive] = np.maximum(H.wool[alive] - wool_used, 0.0)
-        H.cloth[alive] += made
-        lmade = hired_l / p.second_good_labour
+        cap_after = np.minimum(np.maximum(cap - thresh, 0.0), p.byemp_days)
+        # lords' wool is worked by hired slack labour first, at the slack wage
+        lab_w = p.second_good_labour * (1.0 - p.wool_saving)
+        lord_def = self.Lr.wool / p.wool_per_cloth * lab_w
+        _, hired_l, supplied = mkt.labour_session(self, alive, np.zeros(alive.size), lord_def, cap_after, q)
+        lmade = hired_l / lab_w
         self.Lr.wool = np.maximum(self.Lr.wool - lmade * p.wool_per_cloth, 0.0)
         self.Lr.cloth += lmade
+        own = cap_after - supplied
+        # D-1: the composite can be made from labour alone; own wool, when there is any, saves labour
+        units_w = np.minimum(H.wool[alive] / p.wool_per_cloth, own / lab_w)
+        units_l = (own - units_w * lab_w) / p.second_good_labour
+        made = units_w + units_l
+        H.wool[alive] -= units_w * p.wool_per_cloth
+        H.cloth[alive] += made
+        own_cloth = own
         self.flow["cloth_made"] += made.sum() + lmade.sum()
         self.own_days[alive] += thresh + own_cloth
         self.byemp[alive] += own_cloth + supplied
@@ -698,7 +709,9 @@ class Model:
     def _consume(self, alive):
         H, p = self.H, self.p
         need = p.basket_grain * self._ae(alive) / Q
-        eat = np.clip(H.grain[alive], 0.0, need)
+        # seed corn is protected after the harvest until it is sown in Q4
+        protect = self.seed_need[alive] if self.quarter == Q3 else 0.0
+        eat = np.clip(H.grain[alive] - protect, 0.0, need)
         H.grain[alive] -= eat
         short = need - eat
         self.flow["consumed"] += eat.sum()
