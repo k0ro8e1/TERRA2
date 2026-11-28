@@ -52,7 +52,8 @@ def viable(s, pop0, p, ledger_res):
 
 
 def smooth(x, w):
-    w = max(1, int(w))
+    x = np.asarray(x, float)
+    w = max(1, min(int(w), x.size))
     k = np.ones(w) / w
     return np.convolve(np.asarray(x, float), k, mode="same")
 
