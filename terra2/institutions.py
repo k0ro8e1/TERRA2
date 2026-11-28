@@ -165,11 +165,17 @@ def _partible(m):
 
 
 def _niche_supply(m, alive):
+    """Niches open to marrying couples: vacant plots where vacancies are re-granted (arm 0, no lords);
+    where vacancies are auctioned, only last year's negotiated grants; plus willing subdividers."""
     P, H = m.P, m.H
-    vac = (P.status == ST_VACANT) & (P.use != USE_WASTE)
+    from .lords import LEASING_ARMS
+    if m.lords_on and m.arm_now in LEASING_ARMS:
+        vac = float(getattr(m, "niches_last", 0.0))
+    else:
+        vac = float(((P.status == ST_VACANT) & (P.use != USE_WASTE)).sum())
     sub = _subdividers(m, alive)
     willing = float((H.cands[alive] * sub).astype(bool).sum()) * _partible(m)
-    return float(vac.sum()) + willing
+    return vac + willing
 
 
 def formation(m, alive):

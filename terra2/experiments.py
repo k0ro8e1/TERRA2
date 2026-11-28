@@ -116,10 +116,10 @@ def binom_upper(k, n):
     ph = k / n
     den = 1 + z * z / n
     c = ph + z * z / (2 * n)
-    w = z * np.sqrt(ph * (1 - ph) / n + z * z / (4 * n * n))
+    w = z * np.sqrt(ph * (1 - ph) / n + z * z / (2 * n) ** 2)
     return float((c + w) / den)
 
 
-def mde(n, p0=0.05):
+def mde(n, p0=CONST["mde_base_rate"]):
     """Minimum detectable paired difference in rates at 80% power, two-sided 5% (normal approximation)."""
     return float((CONST["z95"] + CONST["z80"]) * np.sqrt(2 * p0 * (1 - p0) / max(n, 1)))

@@ -53,10 +53,11 @@ def H2(R, rng, nb):
     spill = float(x.mean() - y.mean()) if x.size else np.nan
     bo = [(x - y)[rng.integers(0, x.size, x.size)].mean() for _ in range(nb)] if x.size else [np.nan]
     keys = [("ad", "en"), ("a", "en"), ("d", "en"), ("L", "en")]
+    k_ad, k_a, k_d, k_L = keys
     seeds = set.intersection(*[{r["job"]["seed"] for r in _ok(R[k])} for k in keys])
     T = {k: {r["job"]["seed"]: float(r["class"]["takeoff"]) for r in _ok(R[k])} for k in keys}
     s = sorted(seeds)
-    I = np.array([(T[keys[0]][i] - T[keys[3]][i]) - (T[keys[1]][i] - T[keys[3]][i]) - (T[keys[2]][i] - T[keys[3]][i]) for i in s])
+    I = np.array([(T[k_ad][i] - T[k_L][i]) - (T[k_a][i] - T[k_L][i]) - (T[k_d][i] - T[k_L][i]) for i in s])
     Ib = [I[rng.integers(0, I.size, I.size)].mean() for _ in range(nb)] if I.size else [np.nan]
     ilo, ihi = np.percentile(Ib, [CONST["ci_lo"], CONST["ci_hi"]])
     slo, shi = np.percentile(bo, [CONST["ci_lo"], CONST["ci_hi"]])

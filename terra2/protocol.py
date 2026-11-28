@@ -11,7 +11,7 @@ import json
 import pathlib
 import time
 
-from .register import build_stage1a
+from .register import build_stage1a, CONST
 
 PKG = pathlib.Path(__file__).resolve().parent
 LOOK_BUDGET = ("reduced_confirmatory", "full_definitive")
@@ -24,7 +24,7 @@ def freeze_hash(overrides=None):
     h = hashlib.sha256(json.dumps(vals, sort_keys=True, default=str).encode())
     for f in sorted(PKG.glob("*.py")):
         h.update(f.read_bytes())
-    return h.hexdigest()[:16]
+    return h.hexdigest()[: CONST["hash_len"]]
 
 
 def log_look(kind, path, meta):

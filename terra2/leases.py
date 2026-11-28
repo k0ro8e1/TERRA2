@@ -144,6 +144,7 @@ def negotiated(m, plots):
     queue = np.concatenate([pend, rng.permutation(np.setdiff1d(landless, pend))])
     left = []
     qi = 0
+    m.niches_last = 0.0
     for pl in plots:
         if P.status[pl] == ST_DEMESNE:
             left.append(pl)
@@ -154,6 +155,7 @@ def negotiated(m, plots):
         hist = P.custom_ua[pl] / max(m.pg * m.P_level, EPS)
         _let(m, pl, queue[qi], ST_LEASE_NEG, hist)
         qi += 1
+        m.niches_last += 1.0
     return np.array(left, dtype=np.int64)
 
 
