@@ -37,3 +37,29 @@ By-employment is capped at the sourced `byemp_days` per household per year.
 - By-employment access is universal, so the landless income share and the `wool_saving` sweep (0 and the
   high end) are reported.
 - Pasture earns a rent through the wool cost advantage.
+
+## D-2 Reduced confirmatory ensemble (branch `pre-decision/D2-reduced-ensemble`)
+
+**Problem.** The pre-registered protocol is N_init = 200 per corner per arm, N = 2,000 households and a
+grouped Sobol design with base 128 × 10 seeds. That is about 15-20k runs, or 40 CPU-hours. The build
+environment has 2 cores and a session cannot run that long.
+
+**Adviser:** run a reduced confirmatory look, keep the inferential logic, and be explicit about lost power.
+
+**Provisional solution.**
+- **Ensemble size:** N_init = 50 (the same draws and seeds in every arm, null and corner, so the CRN pairing
+  holds), at N = 1,000 households.
+- **Full-size check:** the first 20 draws are rerun at N = 2,000 for arms (a) and (L) in the English
+  corner. Any pattern whose sign or verdict flips between sizes is marked size-sensitive.
+- **Nulls, widths, mediator and soil 2×2** use the same 50 draws.
+- **Sobol (H5):** base 32, 3 seeds. Groups fixed before running: route-κ {a0-a3, θ_χ, θ_rev}, power
+  {S_v0, g_s, δ_s, C_l, β_b, c_C}, random {λ_p, c_e, p_u, r_risk, θ_o, f0}. Labelled exploratory-reduced.
+- **Struct sweep:** 10 constants chosen before any confirmatory run, at ±50%, with 10 paired draws: χ*,
+  r_pc, r0, w*, H_her, h_arb, K_bid, w_max, dues-step, custom_lag. The other struct constants are untested
+  until the full run.
+- **Reporting:** effect sizes with 95% paired-bootstrap CIs and the minimum detectable effect. An
+  underpowered or degenerate pattern is reported as **inconclusive**, not unsupported.
+
+**Unchanged:** every threshold and pass/fail rule, the CRN pairing, the corners and nulls, and one look.
+
+**Look budget:** two looks. This reduced run is look 1. The full-size run is look 2 and supersedes it.
