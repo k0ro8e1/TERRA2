@@ -443,7 +443,8 @@ class Model:
                    "missed", "labour_used_share", "byemp_days", "celibacy", "hh_size", "harvest", "stocks_pre",
                    "pg_post", "mkt_land_nd", "wage_share_nd", "dues_real_acre", "binding_serf", "wage_income_landless", "yield_seed",
                    "marr_age", "niche_avail", "celib_share", "wage_basket", "tithe_share", "tax_share", "ale_pc", "servant_share", "servant_f_share",
-                   "pop_town", "mig_to_town", "mig_from_town", "town_income_gap")
+                   "pop_town", "mig_to_town", "mig_from_town", "town_income_gap",
+                   "spoil_share", "export_share", "import_share", "arable_share", "dairy_share")
 
     def run(self, years=None):
         years = years or self.cfg.years
@@ -718,6 +719,12 @@ class Model:
         own_brew = np.minimum(brew, free)
         free = free - own_brew
         brew_hire = brew - own_brew
+        # D-20: holdings need upkeep in the slack season (hedging, ditching, fencing, carting): own time first,
+        # hired labour for the rest; what is left undone costs next year's crop
+        maint = self.held_area[alive] * p.maint_days_acre
+        own_m = np.minimum(maint, free)
+        free = free - own_m
+        maint_hire = maint - own_m
         self.flow["brew_days"] = float(brew.sum())
         needy = H.grain[alive] < mkt.food_target(self, alive)
         cap_after = np.where(needy, free, np.minimum(free, p.byemp_days * self._workers(alive) / 2))
@@ -728,9 +735,16 @@ class Model:
         # as wages for service days, so extraction returns to households instead of leaving the economy
         w_s = max(mkt.slack_wage(self), EPS)
         serv_days = self.Lr.outlay / w_s if self.lords_on else np.zeros_like(wool_days)
-        hired_hh, hired_l, supplied = mkt.labour_session(self, alive, brew_hire, wool_days + serv_days, cap_after, q)
-        self.own_days[alive] += own_brew
+        dmaint = self.D_ara * p.maint_days_acre if self.lords_on else np.zeros_like(wool_days)
+        hired_hh, hired_l, supplied = mkt.labour_session(self, alive, brew_hire + maint_hire,
+                                                         wool_days + serv_days + dmaint, cap_after, q)
+        self.own_days[alive] += own_brew + own_m
         self.hired_in[alive] += hired_hh
+        # maintenance done: own plus the hired days beyond brewing (brewing is hired first)
+        m_hired = np.maximum(hired_hh - brew_hire, 0.0)
+        self.maint_undone = np.zeros(H.cap)
+        self.maint_undone[alive] = np.where(maint > 0, np.maximum(maint - own_m - m_hired, 0.0)
+                                            / np.maximum(maint, EPS), 0.0)
         wool_hired = np.minimum(hired_l, wool_days)
         # what could not be hired lapses: there were not the hands to spend it on (D-17), so the grain returns
         # to the lord's spendable surplus instead of sitting in reserve
@@ -778,7 +792,10 @@ class Model:
         win = self.rot == 1
         loss_s = np.where(win, lw[hi], ls[hi])
         seedf = getattr(self, "seed_short", np.ones(H.cap))
-        y_h = base * p.peasant_yield_ratio * self.W_hh[hi] * (1.0 - loss_s) * (1.0 - loss_h[hi]) * seedf[hi]
+        und = getattr(self, "maint_undone", np.zeros(H.cap))
+        und = und if und.size == H.cap else np.zeros(H.cap)
+        y_h = base * p.peasant_yield_ratio * self.W_hh[hi] * (1.0 - loss_s) * (1.0 - loss_h[hi]) * seedf[hi] \
+            * (1.0 - p.maint_loss * und[hi])
         y_h = np.where(hold, np.maximum(y_h, 0.0), 0.0)
         e = P.estate
         dlw = np.minimum(1.0, self.dmissed["w"] + p.pi_w * self.dlate["w"])
@@ -1140,6 +1157,13 @@ class Model:
         r["year"].append(self.year)
         r["pop"].append(pop + self.T.pop)        # D-13: the region's people, countryside and town
         r["pop_town"].append(float(self.T.pop))
+        hv_ = max(float(self.flow["harvest"]), EPS)
+        r["spoil_share"].append(float(self.flow["spoiled"]) / hv_)
+        r["export_share"].append(float(self.flow["grain_out"]) / hv_)
+        r["import_share"].append(float(self.flow.get("imports", 0.0)) / hv_)
+        fa = (P.use == USE_ARABLE) | (P.use == USE_PASTURE)
+        r["arable_share"].append(float(P.area[P.use == USE_ARABLE].sum() / max(P.area[fa].sum(), EPS)))
+        r["dairy_share"].append(float(self.flow.get("dairy", 0.0)) / hv_)
         r["mig_to_town"].append(self.T.mig_in)
         r["mig_from_town"].append(self.T.mig_out)
         r["town_income_gap"].append((self.T.y_u - self.T.y_r) / max(self.T.y_r, EPS))
@@ -1206,7 +1230,7 @@ class Model:
         r["wage_income_landless"].append(float(self.hired_out[ll].sum() * self.wage / max(ll.size, 1)) if ll.size else 0.0)
 
     # per-household arrays held on the model (not in Households) that survive across years
-    _HH_MODEL_ARRAYS = ("held_area", "last_harvest", "seed_need", "A_win", "A_spr", "A_fal", "A_ara", "A_pas",
+    _HH_MODEL_ARRAYS = ("maint_undone", "held_area", "last_harvest", "seed_need", "A_win", "A_spr", "A_fal", "A_ara", "A_pas",
                         "ox_target", "sheep_cap", "manure_on", "harvest", "hired_out", "own_days", "sigma0",
                         "exaction_share")
 

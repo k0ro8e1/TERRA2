@@ -359,3 +359,11 @@ The region trades with a world whose prices are exogenous; the region is a price
   ranges.
   - Centre seeds: town share 16–17% before the plague, 8–9% in the 150 years after.
   - This is a fit to a target, disclosed as such.
+
+## D-20 Year-round farm work (branch `year-round-work`; pre-decision state is `town-trade`)
+- **Upkeep.** Holdings need `maint_days_acre` (3 days per acre held a year, C) of slack-season upkeep: hedging,
+  ditching, fencing, carting, repairs. Lords' demesne needs the same.
+  - Holders use their own time first, then hire.
+  - Upkeep left undone costs up to `maint_loss` (10%, C) of next year's crop, in proportion to the share undone.
+    That penalty is what makes hiring rational.
+- **New records:** `spoil_share`, `export_share`, `import_share`, `arable_share`, `dairy_share`.

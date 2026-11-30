@@ -403,6 +403,8 @@ _EV = [
     ("dairy_bu_acre", "T1", 1.5, 0.5, 2.5, "bu-equiv/acre pasture/yr", "C", "argued: a cow of c.100-150 gal a year on about 2 acres, c.300-400k kcal; milk, butter, cheese"),
     ("dairy_days_acre", "T1", 4.0, 2.0, 8.0, "days/acre pasture/yr", "C", "argued: milking, butter and cheese making, largely women's work"),
     ("brew_days_bu", "T1", 0.25, 0.1, 0.5, "days/bu malt", "C", "argued: malting and brewing, an alewife's brew of about a quarter of malt taking a day or two"),
+    ("maint_days_acre", "T1", 3.0, 1.0, 6.0, "days/acre held/yr", "C", "argued: hedging, ditching, fencing, carting manure, repairs in the slack season"),
+    ("maint_loss", "T1", 0.10, 0.03, 0.2, "yield share", "C", "argued: next year's crop lost if upkeep is wholly left undone"),
     ("risk_free_rate", "A3b", 0.10, 0.05, 0.15, "per yr", "C", "Nicolussi-Köhler (Tirol 1287-1471) WP: risk-free loans assumed ≈10%, trade loans 20-28% (fn 39: Clark 1988, 2005; Bell/Brooks/Moore 2009); bounds argued"),
     ("marr_age_ready", "D1", 20.0, 19.0, 22.0, "yr (female)", "B", "age at marriage where land is abundant: colonial America ≈20 vs England 25-26 (Haines 1996; Wells 1992)"),
     ("status_weight_customary", "I22", 0.5, 0.3, 0.7, "", "C", "spec convention; no source"),
