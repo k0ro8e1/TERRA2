@@ -41,7 +41,7 @@ def collect(m, alive):
     t_h = np.minimum(p.tithe_rate * m.harvest[alive], np.maximum(H.grain[alive], 0.0))
     H.grain[alive] -= t_h
     est = m.tithe_to[np.clip(H.lord[alive], 0, m.n_lords - 1)]
-    rec = np.bincount(est, t_h, m.n_lords)
+    rec = np.bincount(est, t_h, m.n_lords).astype(float)
     lay = ~m.Lr.church
     t_l = np.minimum(p.tithe_rate * m.Lr.harvest * lay, np.maximum(m.Lr.grain, 0.0))
     m.Lr.grain -= t_l
