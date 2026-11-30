@@ -58,6 +58,8 @@ class Config:
     trade_valve: bool = False      # island-valves: outside grain/cloth market at t0 terms less transport
     migration_valve: bool = False  # island-valves: emigration of hungry landless, immigration to vacancies
     migration_mode: str = "both"   # island-split: "both", "out" (emigration only), "in" (immigration only)
+    refill_uncap: bool = False     # refill-fix: niche availability above 1 raises the marriage hazard
+    refill_bid: bool = False       # refill-fix: forming couples bid for vacant plots in the leasing arms
     record_hh: bool = False
     burn_in: bool = True
 

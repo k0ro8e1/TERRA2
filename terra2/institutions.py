@@ -169,7 +169,7 @@ def _niche_supply(m, alive):
     where vacancies are auctioned, only last year's negotiated grants; plus willing subdividers."""
     P, H = m.P, m.H
     from .lords import LEASING_ARMS
-    if m.lords_on and m.arm_now in LEASING_ARMS:
+    if m.lords_on and m.arm_now in LEASING_ARMS and not m.cfg.refill_bid:
         vac = float(getattr(m, "niches_last", 0.0))
     else:
         vac = float(((P.status == ST_VACANT) & (P.use != USE_WASTE)).sum())
@@ -187,7 +187,9 @@ def formation(m, alive):
     h_bp = 1.0 / (p.marr_age_peasant - p.cand_entry_age)
     h_bw = 1.0 / (p.marr_age_prolet - p.cand_entry_age)
     demand = max(float(c[holder].sum()) * h_bp, EPS)
-    avail = min(1.0, _niche_supply(m, alive) / demand)
+    avail = _niche_supply(m, alive) / demand
+    if not m.cfg.refill_uncap:
+        avail = min(1.0, avail)
     wopp = _wage_opportunity(m)
     m.wage_opp, m.niche_avail = wopp, avail
     hn = np.where(holder, h_bp * avail ** p.eta_n, 0.0)
@@ -283,7 +285,7 @@ def migration(m):
         H.cat[ids] = CAT_LANDLESS
         H.cover[ids] = 1.0
         H.rule[ids] = RULE_SUB
-        endow = p.basket_grain * 2 + p.seed_per_acre * h_star(m) * p.arable_share * (1.0 - p.fallow_share)
+        endow = p.immig_endow * (p.basket_grain * 2 + p.seed_per_acre * h_star(m) * p.arable_share * (1.0 - p.fallow_share))
         H.grain[ids] = endow
         m.flow["grain_in"] += endow * k
         v = mig.setdefault(POP_CATEGORIES[CAT_LANDLESS], [0.0, 0.0])

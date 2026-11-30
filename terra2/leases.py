@@ -39,7 +39,11 @@ def plot_labour(m, plots):
 def bidder_pool(m):
     H, p = m.H, m.p
     live = np.flatnonzero(H.alive[: H.n])
-    pool = live[(H.rule[live] == RULE_COMP) & (H.grain[live] > 0)]
+    comp = H.rule[live] == RULE_COMP
+    if m.cfg.refill_bid:   # refill-fix: couples formed this year bid for land too
+        pend = getattr(m, "pending_niche", np.zeros(0, dtype=np.int64))
+        comp = comp | np.isin(live, pend)
+    pool = live[comp & (H.grain[live] > 0)]
     cap_year = m._workers(pool) * (p.days_per_subwindow * CONST["subwindows"] * len((0, 1, 2)) + p.days_slack_quarter)
     used = m.own_days[pool] if m.own_days.size >= H.n else np.zeros(pool.size)
     spare = np.maximum(cap_year - used, 0.0)
