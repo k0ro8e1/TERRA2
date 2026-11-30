@@ -116,10 +116,12 @@ def test_withholding_and_flight_logged(armL):
 
 
 def test_F2_extraction_lowers_density():
-    """F2 [U]: higher extraction, lower population density at the crisis (peak)."""
-    lo = run("0", years=150, seed=5, plague=False, extraction_mult=0.5).series()
-    hi = run("0", years=150, seed=5, plague=False, extraction_mult=2.0).series()
-    assert hi["pop"][50:].max() < lo["pop"][50:].max()
+    """F2 [U]: higher extraction, lower population density at the crisis (peak).
+    Since D-3 lords spend what they extract, so the effect is smaller (≈3%) and one seed can reverse it;
+    the test pools seeds 0-5 (D-3; seed 5 alone reverses)."""
+    lo = [run("0", years=150, seed=s, plague=False, extraction_mult=0.5).series()["pop"][50:].max() for s in range(6)]
+    hi = [run("0", years=150, seed=s, plague=False, extraction_mult=2.0).series()["pop"][50:].max() for s in range(6)]
+    assert np.sum(hi) < np.sum(lo)
 
 
 def test_rent_wage_defined_every_year_with_leases(armL):
