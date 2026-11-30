@@ -349,3 +349,13 @@ The region trades with a world whose prices are exogenous; the region is a price
   A household brews with its own slack time first and hires brewers (alewives) for the rest, in the slack labour
   session. The town brews with its own workers' days.
 - **Effect.** Brewing takes 0.6–1.9 days a head a year, the higher figure after the plague when ale rises.
+
+## D-19 The town as a trading node; town calibration (branch `town-trade`; pre-decision state is `brewing`)
+- **Exports.** Under the open economy, town composite beyond its want and a quarter's working stock is sold
+  abroad at the world price less the wedge. The proceeds are spent on imports, which the town consumes. It
+  counts as town income, so the town earns from everything it makes.
+- **Calibration to the sourced ≈ 15% urban share** (Britnell). Without it, the town ran at 25–28% before the
+  plague. `mig_resp` was set to 0.02 (was 0.05) and `urban_excess_death` to 0.015 (was 0.01), both within their C
+  ranges.
+  - Centre seeds: town share 16–17% before the plague, 8–9% in the 150 years after.
+  - This is a fit to a target, disclosed as such.

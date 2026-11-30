@@ -531,6 +531,7 @@ class Model:
         church.alms(self, alive, self.p.basket_grain * self._ae(alive) / Q)
         self._consume(alive)
         town.consume(self)
+        town.export_surplus(self)
         if self.lords_on:
             inst.enforcement_quarter(self)
         self._price_level_quarter()

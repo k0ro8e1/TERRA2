@@ -96,6 +96,24 @@ def settle(m, og, oc, fg, fc):
     T.sold_val = getattr(T, "sold_val", 0.0) + oc * fc / m.pg          # D-14: income is what is sold
 
 
+def export_surplus(m):
+    """D-19: the town is a trading node. Composite beyond its want and a quarter's working stock is sold abroad
+    at the world price less the wedge, and the proceeds are spent on imports (merchandise, wine, fish), which the
+    town consumes. So it earns from all it makes, not only from what the countryside takes."""
+    p, T = m.p, m.T
+    if not m.cfg.open_economy:
+        return
+    s = p.second_good_share
+    want_q = s / (1.0 - s) * p.basket_grain * _ae(m) * m.pg / m.pc / Q
+    x = max(T.cloth - 2 * want_q, 0.0)
+    if x <= 0:
+        return
+    T.cloth -= x
+    m.flow["cloth_out"] += x
+    T.sold_val = getattr(T, "sold_val", 0.0) + x * m.pc_world * (1.0 - p.trade_cost)
+    m.flow["imports_town"] = m.flow.get("imports_town", 0.0) + x * m.pc_world * (1.0 - p.trade_cost)
+
+
 def consume(m):
     p, T = m.p, m.T
     need = p.basket_grain * _ae(m) / Q
