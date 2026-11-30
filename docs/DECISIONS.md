@@ -343,3 +343,9 @@ The region trades with a world whose prices are exogenous; the region is a price
   - Grain exports are 18–34% of the harvest. Dairy is 6–8% of the harvest just after the plague.
 - **Still wrong.** Before the plague almost all convertible land is ploughed (arable ≈ 0.96–1.0). Dairy did not
   change that; common grazing and hay meadow, which individuals cannot plough, are missing.
+
+## D-18 Brewing as work (branch `brewing`; pre-decision state is `dairy`)
+- **Labour.** The year's ale (D-11) needs `brew_days_bu` (0.25 days per bushel of malt, C) of malting and brewing.
+  A household brews with its own slack time first and hires brewers (alewives) for the rest, in the slack labour
+  session. The town brews with its own workers' days.
+- **Effect.** Brewing takes 0.6–1.9 days a head a year, the higher figure after the plague when ale rises.

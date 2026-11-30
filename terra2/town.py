@@ -63,7 +63,7 @@ def ale_want(m):
 def produce(m):
     """A quarter's craft output."""
     p, T = m.p, m.T
-    days = _workers(m) * p.town_days / Q
+    days = max(_workers(m) * p.town_days / Q - ale_want(m) * p.brew_days_bu / Q, 0.0)   # D-18: brewing
     # D-15: wool saves labour (D-1); the rest of the days make the composite from labour alone
     lab_w = p.second_good_labour * (1.0 - p.wool_saving)
     units_w = min(getattr(T, "wool", 0.0) / p.wool_per_cloth, days / lab_w)

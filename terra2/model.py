@@ -711,6 +711,13 @@ class Model:
         # D-10: herding takes slack-season days in proportion to the flock
         free = np.maximum(cap - thresh - H.sheep[alive] * p.herd_days_sheep - self.A_pas[alive] * p.dairy_days_acre,
                           0.0)                                   # D-17: dairy work too
+        # D-18: the year's ale must be brewed: a household brews with its own slack time first and hires brewers
+        # (alewives) for the rest
+        brew = mkt.ale_want(self, alive) * p.brew_days_bu
+        own_brew = np.minimum(brew, free)
+        free = free - own_brew
+        brew_hire = brew - own_brew
+        self.flow["brew_days"] = float(brew.sum())
         needy = H.grain[alive] < mkt.food_target(self, alive)
         cap_after = np.where(needy, free, np.minimum(free, p.byemp_days * self._workers(alive) / 2))
         # lords' wool is worked by hired slack labour first, at the slack wage
@@ -720,8 +727,9 @@ class Model:
         # as wages for service days, so extraction returns to households instead of leaving the economy
         w_s = max(mkt.slack_wage(self), EPS)
         serv_days = self.Lr.outlay / w_s if self.lords_on else np.zeros_like(wool_days)
-        _, hired_l, supplied = mkt.labour_session(self, alive, np.zeros(alive.size), wool_days + serv_days,
-                                                  cap_after, q)
+        hired_hh, hired_l, supplied = mkt.labour_session(self, alive, brew_hire, wool_days + serv_days, cap_after, q)
+        self.own_days[alive] += own_brew
+        self.hired_in[alive] += hired_hh
         wool_hired = np.minimum(hired_l, wool_days)
         # what could not be hired lapses: there were not the hands to spend it on (D-17), so the grain returns
         # to the lord's spendable surplus instead of sitting in reserve
