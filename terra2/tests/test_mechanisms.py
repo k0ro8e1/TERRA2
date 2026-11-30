@@ -31,3 +31,12 @@ def test_tax_and_ale_are_ledgered():
     m = _run()
     s = m.series()
     assert np.nanmax(s["tax_share"]) > 0 and np.nanmax(s["ale_pc"]) > 0
+
+
+def test_town_migration_is_internal_and_closed():
+    m = _run(years=30)
+    pop = m.L.population
+    town_moves = sum(n for (f, t), n in pop.moves.items() if "town" in (f, t))
+    assert pop.migr_in.get("town", 0.0) == 0.0 and pop.migr_out.get("town", 0.0) == 0.0
+    assert m.T.pop > 0 and town_moves >= 0
+    assert all(v <= 1e-9 for v in m.ledger_res.values())

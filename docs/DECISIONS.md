@@ -264,3 +264,25 @@ Tests:
     0–3% to 15–42% after the plague, the pastoral direction Voigtländer and Voth argue.
   - The servant share is probably low against the poll-tax evidence (not checked in this session).
 - **Tests.** N10 now runs with land use frozen as well, for the same selection reason as N3.
+
+## D-13 Towns and closed internal migration (branch `towns-migration`; pre-decision state is `servants-sexes`)
+- **The town.** One aggregate town inside the region, starting at `urban_share` 0.15 of the population (B-).
+  - **People.** Births are the countryside's crude rate × `urban_fert` (0.85, C). Deaths are the countryside's
+    background rate + `urban_excess_death` (0.01, C), plus plague and famine.
+  - **Work.** Townspeople make the composite all year: `town_days` (250, C) at the rural technique × `urban_prod`
+    (1.0, C).
+  - **Trade.** The town buys its grain in the region's goods market under the household rules (food first,
+    composite above want offered at any price). Its stocks are in the ledgers.
+- **Closed internal migration.**
+  - Rural candidates not in service move to the town at rate `mig_resp` (0.05, C) × the relative gap between the
+    town's output per worker and the countryside's income per worker. Both are average products in grain.
+  - When the countryside pays better, townspeople move back as candidates, landless households first.
+  - Moves are recorded in the population ledger as internal moves (category ↔ "town"). The exogenous
+    `migration_valve` (`migr_in` / `migr_out`) is untouched and stays off.
+  - `pop` is now the region's total (countryside + town). New records: `pop_town`, `mig_to_town`,
+    `mig_from_town`, `town_income_gap`.
+- **Rejected on the way.** Comparing town output per worker with rural *wage* earnings per worker (an
+  apples-and-oranges gap) drove the town to half the population.
+- **Quick check (centre seed 0).**
+  - The town's share runs 0.21 → 0.33 → 0.25 before the plague and 0.15–0.18 after; ledgers close.
+  - The pre-plague marriage age falls to 25–26, on Levine's target, as migration drains surplus young people.

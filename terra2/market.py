@@ -14,6 +14,7 @@ from __future__ import annotations
 import numpy as np
 
 from .register import CONST
+from . import town as _town
 
 EPS = CONST["eps"]
 from .state import RULE_COMP
@@ -234,7 +235,9 @@ def goods_session(m, alive):
         oc_l = np.maximum(m.Lr.cloth - lord_cloth_want(m), 0.0) * pc
     else:
         og_l = oc_l = np.zeros(max(m.n_lords, 1))
-    OG, OC = og_h.sum() + og_l.sum(), oc_h.sum() + oc_l.sum()
+    town = getattr(m, "T", None)
+    og_t, oc_t = (_town.offers(m) if town is not None else (0.0, 0.0))
+    OG, OC = og_h.sum() + og_l.sum() + og_t, oc_h.sum() + oc_l.sum() + oc_t
     T = min(OG, OC)
     fg = T / OG if OG > 0 else 0.0
     fc = T / OC if OC > 0 else 0.0
@@ -243,6 +246,8 @@ def goods_session(m, alive):
     H.cloth[alive] += (og_h * fg - oc_h * fc) / pc
     m.Lr.grain += (-og_l * fg + oc_l * fc) / pg
     m.Lr.cloth += (og_l * fg - oc_l * fc) / pc
+    if town is not None:
+        _town.settle(m, og_t, oc_t, fg, fc)
     m.L.coupling.record(T / pg, pg * m.P_level, T * m.P_level)
     if m.cfg.trade_valve:
         _outside(m, alive, og_h * (1.0 - fg), oc_h * (1.0 - fc), og_l * (1.0 - fg), oc_l * (1.0 - fc))

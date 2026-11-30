@@ -28,6 +28,7 @@ from . import church
 from . import taxation
 from . import land_use
 from . import service
+from . import town
 
 EPS = CONST["eps"]
 Q = CONST["quarters"]
@@ -277,7 +278,8 @@ class Model:
         self.fail_prev = False
         self.p_bad = self._p_bad()
         self.ysp = -1                                   # no plague before the first pandemic (SRC-D §2)
-        self.pop0 = float(H.persons().sum())
+        town.init_town(self)
+        self.pop0 = float(H.persons().sum()) + self.T.pop
         self.hh_cat_prev = np.zeros(H.cap, dtype=np.int64)
         self._recategorise()
         self.L.population.open(self._pop_by_cat())
@@ -297,7 +299,7 @@ class Model:
         self.year = 0
         self.events = []
         self.rec = {k: [] for k in self.RECORD_KEYS}
-        self.pop0 = float(self.H.persons()[self.H.alive[: self.H.n]].sum())
+        self.pop0 = float(self.H.persons()[self.H.alive[: self.H.n]].sum()) + self.T.pop
         self.pending_niche = np.zeros(0, dtype=np.int64)
         self.pending_parent = np.zeros(0, dtype=np.int64)
         inst.after_burn_in(self)
@@ -437,7 +439,8 @@ class Model:
                    "flights", "bindings", "withholds", "conversions", "exits", "leases_comp", "sown_area",
                    "missed", "labour_used_share", "byemp_days", "celibacy", "hh_size", "harvest", "stocks_pre",
                    "pg_post", "mkt_land_nd", "wage_share_nd", "dues_real_acre", "binding_serf", "wage_income_landless", "yield_seed",
-                   "marr_age", "niche_avail", "celib_share", "wage_basket", "tithe_share", "tax_share", "ale_pc", "servant_share", "servant_f_share")
+                   "marr_age", "niche_avail", "celib_share", "wage_basket", "tithe_share", "tax_share", "ale_pc", "servant_share", "servant_f_share",
+                   "pop_town", "mig_to_town", "mig_from_town", "town_income_gap")
 
     def run(self, years=None):
         years = years or self.cfg.years
@@ -504,6 +507,7 @@ class Model:
             self._peak_work(q, alive)
         else:
             self._slack_work(q, alive)
+        town.produce(self)
         if q == Q3:
             self.sessions_left = 1
             mkt.goods_session(self, alive)
@@ -523,6 +527,7 @@ class Model:
             self.pg_post = self.pg
         church.alms(self, alive, self.p.basket_grain * self._ae(alive) / Q)
         self._consume(alive)
+        town.consume(self)
         if self.lords_on:
             inst.enforcement_quarter(self)
         self._price_level_quarter()
@@ -850,6 +855,8 @@ class Model:
         H.serv[live] = np.minimum(H.serv[live], H.cands[live])
         hosted = float(H.serv_in[live].sum())
         H.serv_in[live] *= float(H.serv[live].sum()) / hosted if hosted > 0 else 0.0
+        town.demography(self)
+        town.migrate(self, live)
         H.serv_f[live] = np.minimum(np.minimum(H.serv_f[live], H.cands_f[live]), H.serv[live])
         if self.lords_on:
             inst.annual(self)
@@ -1047,14 +1054,19 @@ class Model:
         live = np.flatnonzero(H.alive[:H.n])
         pers = H.adults[live] + H.children[live] + H.cands[live] + H.celibs[live]
         c = np.bincount(H.cat[live], pers, len(POP_CATEGORIES))
-        return {POP_CATEGORIES[i]: float(c[i]) for i in range(len(POP_CATEGORIES))}
+        out = {POP_CATEGORIES[i]: float(c[i]) for i in range(len(POP_CATEGORIES))}
+        out[town.TOWN] = float(self.T.pop) if hasattr(self, "T") else 0.0
+        return out
 
     def _stocks(self):
         H = self.H
         live = slice(0, H.n)
         g = float((H.grain[live] * H.alive[live]).sum() + self.Lr.grain.sum()
                   + getattr(self.Lr, "alms", np.zeros(1)).sum()) if hasattr(self, "Lr") else 0.0
+        T = getattr(self, "T", None)
+        g += T.grain if T is not None else 0.0
         c = float((H.cloth[live] * H.alive[live]).sum() + (self.Lr.cloth.sum() if hasattr(self, "Lr") else 0.0))
+        c += T.cloth if T is not None else 0.0
         return {"grain": g, "cloth": c}
 
     def _check_ledgers(self, closing_pop):
@@ -1072,6 +1084,8 @@ class Model:
         for i, c in enumerate(POP_CATEGORIES):
             pop.births[c] = self.births_by_cat[i]
             pop.deaths[c] = self.deaths_by_cat[i]
+        pop.births[town.TOWN] = self.T.births
+        pop.deaths[town.TOWN] = self.T.deaths
         for c, v in getattr(self, "migr", {}).items():
             pop.migr_in[c] = v[0]
             pop.migr_out[c] = v[1]
@@ -1099,7 +1113,11 @@ class Model:
         held = self.held_area[live]
         holders = held > 0
         r["year"].append(self.year)
-        r["pop"].append(pop)
+        r["pop"].append(pop + self.T.pop)        # D-13: the region's people, countryside and town
+        r["pop_town"].append(float(self.T.pop))
+        r["mig_to_town"].append(self.T.mig_in)
+        r["mig_from_town"].append(self.T.mig_out)
+        r["town_income_gap"].append((self.T.y_u - self.T.y_r) / max(self.T.y_r, EPS))
         r["hh"].append(live.size)
         r["landless_share"].append(float((~holders).mean()) if live.size else 0.0)
         r["mkt_land"].append(mkt_area / max(farm_area, EPS))
