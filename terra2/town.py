@@ -5,7 +5,8 @@ The region has one aggregate town inside it.
   `urban_fert`; its death rate is the countryside's background rate plus `urban_excess_death` (the urban
   graveyard), plus plague and famine.
 * **Work.** Townspeople make the composite (crafts) all year: `town_days` working days per worker, at the rural
-  composite technique × `urban_prod`.
+  composite technique × `urban_prod`. From D-15 they buy wool from the countryside, at export parity, which
+  saves labour.
 * **Trade.** The town buys its grain in the region's goods market with what it makes, by the same rules as a
   household: food first, composite above its want offered at any price. Its grain spoils like anyone's.
 * **Closed internal migration.** Each year rural candidates not in service move to the town at a rate that
@@ -62,7 +63,12 @@ def ale_want(m):
 def produce(m):
     """A quarter's craft output."""
     p, T = m.p, m.T
-    made = _workers(m) * p.town_days / Q / p.second_good_labour * p.urban_prod
+    days = _workers(m) * p.town_days / Q
+    # D-15: wool saves labour (D-1); the rest of the days make the composite from labour alone
+    lab_w = p.second_good_labour * (1.0 - p.wool_saving)
+    units_w = min(getattr(T, "wool", 0.0) / p.wool_per_cloth, days / lab_w)
+    T.wool = getattr(T, "wool", 0.0) - units_w * p.wool_per_cloth
+    made = (units_w + (days - units_w * lab_w) / p.second_good_labour) * p.urban_prod
     T.cloth += made
     m.flow["cloth_made"] += made
 
@@ -170,5 +176,16 @@ def migrate(m, alive):
 
 
 def buy_wool(m, offered, price):
-    """D-15 adds the town's wool purchases; under D-14 alone the town buys none."""
-    return 0.0
+    """D-15: the town buys wool for a year's cloth-making when a kg saves more of its labour (valued at its output
+    per day) than it costs. It pays in composite."""
+    p, T = m.p, m.T
+    day_val = m.pc / max(m.pg, EPS) / p.second_good_labour * p.urban_prod
+    value = p.second_good_labour * p.wool_saving / p.wool_per_cloth * day_val
+    if price >= value:
+        return 0.0
+    need = _workers(m) * p.town_days / (p.second_good_labour * (1.0 - p.wool_saving)) * p.wool_per_cloth
+    afford = max(T.cloth, 0.0) * m.pc / max(m.pg, EPS) / max(price, EPS)
+    b = float(max(min(need - getattr(T, "wool", 0.0), offered, afford), 0.0))
+    T.wool = getattr(T, "wool", 0.0) + b
+    T.cloth -= b * price / max(m.pc / m.pg, EPS)
+    return b

@@ -309,3 +309,10 @@ The region trades with a world whose prices are exogenous; the region is a price
   - Spoilage falls from 22–33% of the harvest to 7–10% (18% just after the plague).
   - Grain exports are 12–22% of the harvest.
   - The town is 10% of the population before and just after the plague, 2–5% later.
+
+## D-15 Wool market and urban cloth-making (branch `wool-market`; pre-decision state is `open-economy`)
+- **Purchases.** The town buys wool for a year's cloth-making at export parity, before export, when a kg saves
+  more of its labour (valued at town output per day) than it costs. It pays in composite.
+- **Use.** Wool saves composite labour in town production, as it does in rural households (D-1).
+- **Effect (centre seeds 0 and 2).** The town absorbs the countryside's surplus wool, so wool exports are ≈ 0.
+  The town is 7–16% of the population, nearer the ≈ 15% target; spoilage is 9–10% of the harvest.
