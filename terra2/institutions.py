@@ -248,6 +248,50 @@ def formation(m, alive):
         m.pending_parent = np.zeros(0, dtype=np.int64)
 
 
+def migration(m):
+    """Island valve. Out: a hungry landless household emigrates with probability emig_rate (its stocks leave
+    with it). In: immigrant couples arrive at immig_rate per vacant settled plot, with a year's basket and
+    seed, and join the queue for niches."""
+    H, P, p, rng = m.H, m.P, m.p, m.rng["demography"]
+    live = np.flatnonzero(H.alive[: H.n])
+    mig = m.__dict__.setdefault("migr", {})
+    if m.held_area.size >= H.n:
+        cand = live[(m.held_area[live] <= 0) & (H.cover[live] < p.theta_h)]
+        go = cand[rng.random(cand.size) < p.emig_rate]
+        if go.size:
+            pers = H.adults[go] + H.children[go] + H.cands[go] + H.celibs[go]
+            for c, k in zip(H.cat[go], pers):
+                v = mig.setdefault(POP_CATEGORIES[c], [0.0, 0.0])
+                v[1] += k
+            m.flow["grain_out"] += float(np.maximum(H.grain[go], 0.0).sum())
+            m.flow["cloth_out"] += float(H.cloth[go].sum())
+            H.grain[go] = 0.0
+            H.cloth[go] = 0.0
+            H.alive[go] = False
+            claims_writeoff(m, go) if m.lords_on else None
+    vac = int(((P.status == ST_VACANT) & (P.use != USE_WASTE)).sum())
+    k = int(rng.poisson(p.immig_rate * vac)) if vac else 0
+    if k:
+        ids = H.add(k)
+        H.adults[ids] = 2
+        H.formed[ids] = m.year
+        H.fec_until[ids] = m.year + int(p.fecund_end_age - p.marr_age_peasant)
+        cells = rng.integers(0, m.n_settled, k)
+        H.home[ids] = cells
+        H.lord[ids] = P.estate[cells]
+        H.cat[ids] = CAT_LANDLESS
+        H.cover[ids] = 1.0
+        H.rule[ids] = RULE_SUB
+        endow = p.basket_grain * 2 + p.seed_per_acre * h_star(m) * p.arable_share * (1.0 - p.fallow_share)
+        H.grain[ids] = endow
+        m.flow["grain_in"] += endow * k
+        v = mig.setdefault(POP_CATEGORIES[CAT_LANDLESS], [0.0, 0.0])
+        v[0] += 2 * k
+        m.pending_niche = np.concatenate([m.pending_niche, ids])
+        m.pending_parent = np.concatenate([getattr(m, "pending_parent", np.zeros(0, dtype=np.int64)),
+                                           np.full(k, -1, dtype=np.int64)])
+
+
 def remarriage(m):
     """Widowed adults of fecund age remarry a candidate at the base marriage hazard (Levine's 1/6 loss
     already allows for broken marriages; without remarriage a widowed niche would never reproduce)."""
@@ -354,7 +398,7 @@ def subdivide_for_pending(m):
         return
     has = m.held_area[pend] > 0 if m.held_area.size >= H.n else np.zeros(pend.size, bool)
     held_now = np.bincount(np.where(P.holder >= 0, P.holder, 0), P.area * (P.holder >= 0), H.cap)
-    todo = np.flatnonzero((held_now[pend] <= 0) & H.alive[par])
+    todo = np.flatnonzero((held_now[pend] <= 0) & (par >= 0) & H.alive[np.maximum(par, 0)])
     if todo.size == 0:
         return
     ok = _subdividers(m, par[todo]) & (rng.random(todo.size) < _partible(m))

@@ -55,6 +55,8 @@ class Config:
     extraction_mult: float = 1.0   # F2 unit check
     overrides: dict = field(default_factory=dict)
     ua_scale: float = 1.0          # UA-rescaling invariance check
+    trade_valve: bool = False      # island-valves: outside grain/cloth market at t0 terms less transport
+    migration_valve: bool = False  # island-valves: emigration of hungry landless, immigration to vacancies
     record_hh: bool = False
     burn_in: bool = True
 
@@ -225,6 +227,7 @@ class Model:
         family_ae = 2 + p.child_ae * p.init_children
         self.w0 = p.basket_grain * family_ae / self.work_days_year
         self.pg, self.pc = 1.0, p.second_good_labour * self.w0
+        self.pc0 = self.pc
         self.wg_weight = 1.0 - p.second_good_share
         self.wc_weight = p.second_good_share / self.pc
         self.wage = self.w0
@@ -448,7 +451,8 @@ class Model:
         self.dlate = {k: np.zeros(max(self.n_lords, 1)) for k in "wsh"}
         self.dmissed = {k: np.zeros(max(self.n_lords, 1)) for k in "wsh"}
         self.flow = dict(harvest=0.0, seed=0.0, consumed=0.0, spoiled=0.0, fodder=0.0, lord_use=0.0,
-                         culled=0.0, cloth_made=0.0, cloth_used=0.0, escheat=0.0)
+                         culled=0.0, cloth_made=0.0, cloth_used=0.0, escheat=0.0, grain_in=0.0, grain_out=0.0,
+                         cloth_in=0.0, cloth_out=0.0)
         for q in QUARTER_ORDER:
             self.quarter = q
             self._quarter(q)
@@ -878,6 +882,8 @@ class Model:
         self.births_by_cat, self.deaths_by_cat = bc, dc
         # household formation: niche channel (holders), wage channel (anyone), celibacy
         inst.formation(self, alive)
+        if self.cfg.migration_valve:
+            inst.migration(self)
         inst.remarriage(self)
         # succession and extinction
         inst.succession(self)
@@ -923,11 +929,11 @@ class Model:
     def _check_ledgers(self, closing_pop):
         f = self.flow
         L1 = self.L.physical
-        L1.move("grain", "env", "economy", f["harvest"] + f["culled"])
+        L1.move("grain", "env", "economy", f["harvest"] + f["culled"] + f["grain_in"])
         L1.move("grain", "economy", "env", f["seed"] + f["consumed"] + f["spoiled"] + f["fodder"]
-                + f["lord_use"] + f["escheat"])
-        L1.move("cloth", "env", "economy", f["cloth_made"])
-        L1.move("cloth", "economy", "env", f["cloth_used"] + f.get("cloth_escheat", 0.0))
+                + f["lord_use"] + f["escheat"] + f["grain_out"])
+        L1.move("cloth", "env", "economy", f["cloth_made"] + f["cloth_in"])
+        L1.move("cloth", "economy", "env", f["cloth_used"] + f.get("cloth_escheat", 0.0) + f["cloth_out"])
         # grain identity: culled animals enter as food and are eaten in the same step
         res = L1.check(self._stocks())
         self.ledger_res = dict(res)
@@ -935,6 +941,10 @@ class Model:
         for i, c in enumerate(POP_CATEGORIES):
             pop.births[c] = self.births_by_cat[i]
             pop.deaths[c] = self.deaths_by_cat[i]
+        for c, v in getattr(self, "migr", {}).items():
+            pop.migr_in[c] = v[0]
+            pop.migr_out[c] = v[1]
+        self.migr = {}
         self.ledger_res.update({f"L4_{k}": v for k, v in pop.check(closing_pop).items()})
         self.ledger_res["L3"] = self.L.claims_check(self) if hasattr(self.L, "claims_check") else inst.claims_residual(self)
 

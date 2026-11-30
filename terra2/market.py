@@ -130,6 +130,28 @@ def lord_cloth_want(m):
     return s / (1.0 - s) * p.basket_grain * p.lord_maint * m.pg / m.pc * np.ones(max(m.n_lords, 1))
 
 
+def _outside(m, alive, og_h, oc_h, og_l, oc_l):
+    """Island valve: offers left unmatched inside the region trade with an outside market at the t = 0
+    relative price (grain 1, cloth pc0), less transport cost each way. Cloth goes out for grain; grain goes out
+    for cloth. Value offers are at internal prices and converted to quantities first."""
+    H, p = m.H, m.p
+    k = (1.0 - p.trade_cost) / (1.0 + p.trade_cost)
+    pg, pc, pcw = m.pg, m.pc, m.pc0
+    cloth_out_h, cloth_out_l = oc_h / pc, oc_l / pc
+    grain_out_h, grain_out_l = og_h / pg, og_l / pg
+    gi_h, gi_l = cloth_out_h * pcw * k, cloth_out_l * pcw * k
+    ci_h, ci_l = grain_out_h / pcw * k, grain_out_l / pcw * k
+    H.cloth[alive] += ci_h - cloth_out_h
+    H.grain[alive] += gi_h - grain_out_h
+    m.Lr.cloth += ci_l - cloth_out_l
+    m.Lr.grain += gi_l - grain_out_l
+    f = m.flow
+    f["grain_in"] += gi_h.sum() + gi_l.sum()
+    f["grain_out"] += grain_out_h.sum() + grain_out_l.sum()
+    f["cloth_in"] += ci_h.sum() + ci_l.sum()
+    f["cloth_out"] += cloth_out_h.sum() + cloth_out_l.sum()
+
+
 def reserve(m, alive):
     """Grain held back before selling: basket reserve by rule set, next year's seed, obligations due."""
     H, p = m.H, m.p
@@ -163,6 +185,8 @@ def goods_session(m, alive):
     m.Lr.grain += (-og_l * fg + oc_l * fc) / pg
     m.Lr.cloth += (og_l * fg - oc_l * fc) / pc
     m.L.coupling.record(T / pg, pg * m.P_level, T * m.P_level)
+    if m.cfg.trade_valve:
+        _outside(m, alive, og_h * (1.0 - fg), oc_h * (1.0 - fc), og_l * (1.0 - fg), oc_l * (1.0 - fc))
     # excess demand for grain = cloth offered for grain − grain offered for cloth (in grain units)
     Sg, Dg = OG / pg, OC / pg
     Sc, Dc = OC / pc, OG / pc

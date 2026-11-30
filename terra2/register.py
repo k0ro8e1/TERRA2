@@ -217,6 +217,10 @@ _STRUCT = [
     ("compact_every", "§5", 25.0, "yr", False, "household-array compaction interval (no model meaning)"),
     ("min_holding_acres", "I7", 1.0, "acres", False, "smallest holding at t = 0 (a cottage plot)"),
     ("burn_in_years", "§1.1", 50.0, "yr", False, "pre-t0 run under arm-(0) rules, plague off (initial structure)"),
+    # island-valves branch (off unless Config.trade_valve / Config.migration_valve)
+    ("trade_cost", "valve", 0.25, "share", False, "transport cost each way on trade with the outside market"),
+    ("emig_rate", "valve", 0.2, "per yr", False, "chance a hungry landless household emigrates in a year"),
+    ("immig_rate", "valve", 0.1, "per vacant plot-yr", False, "immigrant couples per vacant settled plot per year"),
     # added in Bundle 1a.2 (implementation conventions; see docs/IMPLEMENTATION_NOTES.md)
     ("days_per_subwindow", "O5", 15.0, "days", False, "working days in one peak sub-window (≈ 3 weeks)"),
     ("days_slack_quarter", "O5", 65.0, "days", False, "working days in a slack quarter"),
