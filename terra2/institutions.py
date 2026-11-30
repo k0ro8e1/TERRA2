@@ -166,36 +166,53 @@ def _partible(m):
     return m._corner("partible") if m.lords_on else m.p.partible_en
 
 
-def _niche_supply(m, alive):
-    """Niches open to marrying couples: vacant plots where vacancies are re-granted (arm 0, no lords);
-    where vacancies are auctioned, only last year's negotiated grants; plus willing subdividers."""
-    P, H = m.P, m.H
+def _niche_supply(m, alive, h_ready):
+    """Niches opening to marrying couples this year, as a flow of couples (fertility-niches):
+    * holdings coming free: last year's grants to new couples where vacancies are let (leasing arms), else the
+      vacant plots to be re-granted this year;
+    * subdivision: a holder able to spare a plot (keeps ≥ h*_min × h*) and willing (partible custom) gives at
+      most one plot a year, and only to a child ready to marry this year, so its contribution is
+      partible × min(1, its candidates × h_ready).
+    (Before fertility-niches every subdivider counted as a niche every year, a stock against a flow, so
+    availability was always ≥ 1 and land never limited or eased marriage.)"""
+    P, H, p = m.P, m.H, m.p
     from .lords import LEASING_ARMS
+    # a niche is a holding that can carry a family: count land in units of the minimum niche holding
+    unit = max(p.h_star_min * h_star(m), EPS)
     if m.lords_on and m.arm_now in LEASING_ARMS and not m.cfg.refill_bid:
-        vac = float(getattr(m, "niches_last", 0.0))
+        vac = float(getattr(m, "niches_last", 0.0)) / unit          # acres let to new couples last year
     else:
-        vac = float(((P.status == ST_VACANT) & (P.use != USE_WASTE)).sum())
+        v = (P.status == ST_VACANT) & (P.use != USE_WASTE)
+        vac = float(P.area[v].sum()) / unit
     sub = _subdividers(m, alive)
-    willing = float((H.cands[alive] * sub).astype(bool).sum()) * _partible(m)
-    return vac + willing
+    hold = P.holder >= 0
+    mean_plot = float(P.area[hold].mean()) if hold.any() else 0.0
+    sub_flow = float((np.minimum(1.0, H.cands[alive] * h_ready) * sub).sum()) * _partible(m) \
+        * min(1.0, mean_plot / unit)
+    return vac + sub_flow
 
 
 def formation(m, alive):
     """Competing hazards for each candidate: niche channel (holders only), wage channel, celibacy.
-    Mean age at marriage, and so fecund years, follow from the hazards (Levine's mechanism)."""
+    Niche channel (fertility-niches): candidates are ready to marry at hazard h_ready (marriage where land is
+    abundant, marr_age_ready); they marry at that rate only as far as niches open, so the hazard is
+    h_ready × min(1, niches ÷ ready couples)^eta_n. The mean age at marriage then follows from land: early where
+    niches are plentiful, late (and more celibacy, through the competing hazard) where they are scarce.
+    marr_age_peasant is no longer an input to this channel; it is a check on the emergent pre-plague age."""
     H, p, rng = m.H, m.p, m.rng["demography"]
     c = H.cands[alive]
     holder = m.held_area[alive] > 0 if hasattr(m, "held_area") else np.ones(alive.size, bool)
     h_bp = 1.0 / (p.marr_age_peasant - p.cand_entry_age)
+    h_ready = 1.0 / (p.marr_age_ready - p.cand_entry_age)
     h_bw = 1.0 / (p.marr_age_prolet - p.cand_entry_age)
-    demand = max(float(c[holder].sum()) * h_bp, EPS)
-    avail = _niche_supply(m, alive) / demand
-    if not m.cfg.refill_uncap:
-        avail = min(1.0, avail)
+    # anyone, holder's child or labourer's, can take up a niche when one opens
+    demand = max(float(c.sum()) * h_ready, EPS)
+    avail = min(1.0, _niche_supply(m, alive, h_ready) / demand)
     wopp = _wage_opportunity(m)
     m.wage_opp, m.niche_avail = wopp, avail
-    hn = np.where(holder, h_bp * avail ** p.eta_n, 0.0)
-    hw = np.full(alive.size, h_bw * wopp ** p.eta_w)
+    hn = np.full(alive.size, h_ready * avail ** p.eta_n)
+    # readiness bounds all marriage: the wage channel only serves ready candidates the niche channel did not
+    hw = np.minimum(np.full(alive.size, h_bw * wopp ** p.eta_w), np.maximum(h_ready - hn, 0.0))
     cel = np.where(holder, p.celibacy_peasant, p.celibacy_prolet)
     base = np.where(holder, h_bp, h_bw)
     hc = base * cel / (1.0 - cel)
@@ -206,6 +223,7 @@ def formation(m, alive):
     kw = rng.binomial(k - kn, np.where(hw + hc > 0, hw / np.maximum(hw + hc, EPS), 0.0))
     kc = k - kn - kw
     m.form_stats = (float(kn.sum()), float(kw.sum()), float(kc.sum()))
+    m.marr_age_obs = [np.nan, np.nan]
     H.cands[alive] -= k
     H.celibs[alive] += kc
     new_ids = []
@@ -229,6 +247,7 @@ def formation(m, alive):
         H.formed[ids] = m.year
         h_par = ht[np.searchsorted(alive, parents)]   # expected wait follows the total (competing) hazard
         age = p.cand_entry_age + 1.0 / np.maximum(h_par, EPS)
+        m.marr_age_obs[int(prolet)] = float(age.mean())
         H.fec_until[ids] = m.year + np.maximum(0, np.rint(p.fecund_end_age - age)).astype(np.int64)
         H.prolet[ids] = int(prolet)
         H.home[ids] = H.home[parents]
@@ -298,23 +317,57 @@ def migration(m):
                                            np.full(k, -1, dtype=np.int64)])
 
 
+_MERGE_STOCKS = ("grain", "cloth", "oxen", "sheep", "wool", "arrears", "owed_ua", "owed_rent", "debt", "credit")
+
+
+def _merge(m, a, b):
+    """Household b's widowed adult marries household a's: b's people, stocks, claims and land join a."""
+    H, P = m.H, m.P
+    for f in ("children", "cands", "celibs"):
+        getattr(H, f)[a] += getattr(H, f)[b]
+    for f in _MERGE_STOCKS:
+        getattr(H, f)[a] += getattr(H, f)[b]
+    pers_b = H.adults[b] + H.children[b] + H.cands[b] + H.celibs[b]
+    for c_from, c_to, k in zip(H.cat[b], H.cat[a], pers_b):
+        m.L.population.moves[(POP_CATEGORIES[c_from], POP_CATEGORIES[c_to])] += k
+    H.adults[a] = 2
+    H.fec_until[a] = np.maximum(H.fec_until[a], H.fec_until[b])
+    mine = np.isin(P.holder, b)
+    owner = np.full(H.cap, NO_HOLDER, dtype=np.int64)
+    owner[b] = a
+    P.holder[mine] = owner[P.holder[mine]]
+    for f in ("adults", "children", "cands", "celibs"):
+        getattr(H, f)[b] = 0
+    for f in _MERGE_STOCKS:
+        getattr(H, f)[b] = 0.0
+    H.alive[b] = False
+
+
 def remarriage(m):
-    """Widowed adults of fecund age remarry a candidate at the base marriage hazard (Levine's 1/6 loss
-    already allows for broken marriages; without remarriage a widowed niche would never reproduce)."""
+    """Widowed adults of fecund age remarry (fertility-niches). A widow already has a household, so no niche is
+    needed: they remarry at the readiness hazard. Partners come first from other remarrying widows (the two
+    households merge), then from candidates. Before fertility-niches widows could marry only candidates, so a
+    plague that broke many marriages left hundreds of single-adult households with no way to pair, a
+    fertility sink that turned plague troughs into collapses."""
     H, p, rng = m.H, m.p, m.rng["demography"]
     live = np.flatnonzero(H.alive[: H.n])
     wid = live[(H.adults[live] == 1) & (H.fec_until[live] > m.year)]
     if wid.size == 0:
         return
-    h = 1.0 / (p.marr_age_peasant - p.cand_entry_age)
-    wid = wid[rng.random(wid.size) < 1.0 - np.exp(-h)]
+    h = 1.0 / (p.marr_age_ready - p.cand_entry_age)
+    wid = rng.permutation(wid[rng.random(wid.size) < 1.0 - np.exp(-h)])
+    npair = wid.size // 2
+    if npair:
+        _merge(m, wid[:npair], wid[npair: 2 * npair])
+    rest = wid[2 * npair:]
+    live = np.flatnonzero(H.alive[: H.n])
     pool = live[H.cands[live] > 0]
-    k = min(wid.size, int(H.cands[pool].sum())) if pool.size else 0
+    k = min(rest.size, int(H.cands[pool].sum())) if pool.size else 0
     if k == 0:
         return
     donors = rng.choice(np.repeat(pool, H.cands[pool]), k, replace=False)
     np.subtract.at(H.cands, donors, 1)
-    wed = rng.permutation(wid)[:k]
+    wed = rest[:k]
     H.adults[wed] = 2
     for c_from, c_to in zip(H.cat[donors], H.cat[wed]):
         m.L.population.moves[(POP_CATEGORIES[c_from], POP_CATEGORIES[c_to])] += 1
@@ -460,7 +513,7 @@ def allocate_vacant_customary(m, statuses=None):
         P.status[pl] = ST_FREE
     H.home[hh] = P.cell[pl]
     H.lord[hh] = P.estate[pl]
-    m.niches_last = float(np.unique(hh).size)
+    m.niches_last = float(P.area[pl].sum())
     subdivide_for_pending(m)
 
 

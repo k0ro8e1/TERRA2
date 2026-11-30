@@ -19,7 +19,7 @@ KEEP = ("pop", "mkt_land", "wage_share", "rent_wage", "kappa_mean", "holdings_lt
         "colonised", "subdivided", "harvest", "pg_post", "stocks_pre", "mkt_land_nd", "wage_share_nd", "plague",
         "hh_size", "wage_real", "rent_acre", "landless_share", "wage_income_landless", "N_mean", "output_pc",
         "pg_nom", "wage_nom", "P_level", "flights", "bindings", "conversions", "exits", "withholds", "comp_share",
-        "yield_seed")
+        "yield_seed", "marr_age", "niche_avail", "celib_share")
 
 
 # ------------------------------------------------------------------ prior draws
@@ -61,7 +61,8 @@ def _summary(m):
     out = {k: s[k].astype(np.float32) for k in KEEP if k in s}
     out["class"] = O.classify(s, p)
     out["class_nd"] = O.classify(s, p, "mkt_land_nd", "wage_share_nd") if np.isfinite(s["mkt_land_nd"]).any() else None
-    out["viable"] = O.viable(s, m.pop_start, p, m.ledger_res, m.burn["pop"])
+    out["viable"] = O.viable_two_part(s, m.pop_start, m.pop0, p, m.ledger_res, m.burn["pop"])
+    out["viable_start"] = O.viable(s, m.pop_start, p, m.ledger_res, m.burn["pop"])   # from-burn-in-start rule
     out["viable_t0"] = O.viable(s, m.pop0, p, m.ledger_res)        # look-1 definition, for comparison
     out["pop0"] = m.pop0
     out["pop_start"] = m.pop_start

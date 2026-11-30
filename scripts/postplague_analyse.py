@@ -6,7 +6,7 @@ out = pickle.load((RES / f"{NAME}.pkl").open("rb"))
 keys = ["pop", "births", "d_base", "d_famine", "d_plague", "form_niche", "form_wage", "form_celib", "niche_avail",
         "wage_opp", "landless_pers", "hh_hiring_out", "pers_in_wage_hh", "wage_inc_share", "wage_real",
         "rent_acre_comp", "rent_acre_all", "auction_rent", "auction_bidders", "vacant_share", "neg_share", "acres_per_holder",
-        "acres_per_person", "hungry_holders", "hungry_landless", "output_pc", "consumed_pc", "stocks", "debt"]
+        "acres_per_person", "hungry_holders", "hungry_landless", "output_pc", "consumed_pc", "stocks", "debt", "marr_age"]
 per = ("births", "d_base", "d_famine", "d_plague", "form_niche", "form_wage", "form_celib")
 lines = []
 P = lines.append
@@ -34,7 +34,7 @@ for kind in ("prior", "centre"):
                 if k in per:
                     v = v / np.maximum(np.array([r["pop"] for r in seg]), 1) * 1000
                 d[k] = np.nanmean(v)
-            d["pop"] = d["pop"] / o["pop_start"]
+            d["pop"] = d["pop"] / o["pop0"]
             W[lab].append(d)
     P(f"## {kind}: {len(ev_stats)} runs with a pandemic")
     es = np.array(ev_stats)

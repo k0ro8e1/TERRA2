@@ -44,6 +44,14 @@ def classify(s, p, land_key="mkt_land", wage_key="wage_share"):
     return out
 
 
+def viable_two_part(s, pop_start, pop0, p, ledger_res, burn_pop):
+    """Adopted 2026-11-30: (i) the burn-in never falls below viability_floor × the population at its start, and
+    (ii) the run never falls below viability_floor × the settled population at t0. Ledgers must close."""
+    b = np.asarray(burn_pop, float)
+    ok_b = b.size == 0 or b.min() >= p.viability_floor * pop_start
+    return bool(ok_b and viable(s, pop0, p, ledger_res))
+
+
 def viable(s, pop0, p, ledger_res, burn_pop=None):
     """Population never below viability_floor × pop0, ledgers closed. With burn_pop given (viability-window),
     pop0 is the population at the start of the burn-in and the burn-in years count too."""

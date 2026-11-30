@@ -153,10 +153,11 @@ def negotiated(m, plots):
     # postplague-basics: when no niche or landless household is left, a holder who wants more land takes the plot
     # at historic dues rather than the lord leaving it empty (a single bidder pays the reserve, not nothing)
     pool, _ = bidder_pool(m)
+    n_new = queue.size
     queue = np.concatenate([queue, rng.permutation(np.setdiff1d(pool, queue))]).astype(np.int64)
     left = []
     qi = 0
-    m.niches_last = 0.0
+    m.niches_last = 0.0      # acres let to new or landless households this year
     for pl in plots:
         if P.status[pl] == ST_DEMESNE:
             left.append(pl)
@@ -166,8 +167,9 @@ def negotiated(m, plots):
             continue
         hist = P.custom_ua[pl] / max(m.pg * m.P_level, EPS)
         _let(m, pl, queue[qi], ST_LEASE_NEG, hist)
+        if qi < n_new:      # fertility-niches: only land going to a new or landless household opens a niche
+            m.niches_last += float(P.area[pl])
         qi += 1
-        m.niches_last += 1.0
     return np.array(left, dtype=np.int64)
 
 

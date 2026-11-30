@@ -57,6 +57,7 @@ def stats(m):
         hungry_landless=float((sh[~land] > 0.1).mean()) if (~land).any() else np.nan,
         output_pc=float(m.flow["harvest"] / max(pers.sum(), 1)), consumed_pc=float(m.flow["consumed"] / max(pers.sum(), 1)),
         spoiled=float(m.flow["spoiled"]), stocks=float(H.grain[al].sum() + m.Lr.grain.sum()),
+        marr_age=float(getattr(m, "marr_age_obs", [np.nan])[0]),
         debt=float(H.debt[al].sum()), sown=float(m.A_win[al].sum() + m.A_spr[al].sum()))
 
 
@@ -70,7 +71,7 @@ def run(job):
         if rows[-1]["pop"] < 1:
             break
     ev = [e for e in m.events if e[1] in ("pandemic", "plague")]
-    return dict(kind=kind, seed=s, pop_start=m.pop_start, rows=rows, events=ev)
+    return dict(kind=kind, seed=s, pop_start=m.pop_start, pop0=m.pop0, rows=rows, events=ev)
 
 
 if __name__ == "__main__":

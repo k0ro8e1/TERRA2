@@ -8,7 +8,7 @@ grain above their reserve (households: ``market.reserve``; lords: ``market.lord_
   (expected harvest less seed) covers the debt with interest; the landless have no crop to pledge.
 * Matching is pooled and pro rata: each lender's claim is a share of the pool, each borrower owes the pool.
   This keeps total debt equal to total claims without bilateral bookkeeping.
-* At Michaelmas debt and claims grow by ``loan_interest``; borrowers repay from grain above next year's seed;
+* At Michaelmas debt and claims grow by ``loan_rate`` (risk-free rate grossed up for default); borrowers repay from grain above next year's seed;
   repayment is shared among creditors pro rata to their claims. ``default_rate`` of what is still owed is
   written off, as for arrears. Unpaid debt rolls over.
 * Claims of and on households that die out, exit or flee are written off; each write-off is matched on the
@@ -23,6 +23,12 @@ from .register import CONST
 EPS = CONST["eps"]
 Q = CONST["quarters"]
 Q3 = CONST["Q3"]
+
+
+def loan_rate(p):
+    """Interest on grain loans: the lender's risk-free return grossed up for expected default,
+    (1 + r) (1 − default_rate) = 1 + risk_free_rate."""
+    return (1.0 + p.risk_free_rate) / (1.0 - p.default_rate) - 1.0
 
 
 def _shrink(arr, idx, amount):
@@ -54,7 +60,7 @@ def session(m, alive):
     need = p.basket_grain * m._ae(alive) / Q
     protect = m.seed_need[alive] if m.quarter == Q3 else 0.0
     short = np.maximum(need - np.maximum(H.grain[alive] - protect, 0.0), 0.0)
-    pledge = np.maximum(m.expected_harvest_hh[alive] - m.seed_need[alive], 0.0) / (1.0 + p.loan_interest)
+    pledge = np.maximum(m.expected_harvest_hh[alive] - m.seed_need[alive], 0.0) / (1.0 + loan_rate(p))
     want = np.minimum(short, np.maximum(pledge - H.debt[alive], 0.0))
     give_h = np.maximum(H.grain[alive] - mkt.reserve(m, alive), 0.0)
     give_h = np.where(want > 0, 0.0, give_h)            # no one lends and borrows in the same quarter
@@ -77,7 +83,7 @@ def annual(m, alive):
     """Michaelmas: interest, repayment from grain above seed, write-off of the default share."""
     H, p = m.H, m.p
     live, _ = _creditors(m)
-    g = 1.0 + p.loan_interest
+    g = 1.0 + loan_rate(p)
     H.debt[live] *= g
     H.credit[live] *= g
     m.Lr.credit *= g

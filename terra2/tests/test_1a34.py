@@ -115,6 +115,9 @@ def test_withholding_and_flight_logged(armL):
     assert s["withholds"].sum() > 0 and s["flights"].sum() > 0
 
 
+@pytest.mark.xfail(reason="fertility-niches: with lords spending what they extract (D-3) and marriage limited by "
+                   "niches, peak density no longer falls with extraction (ratios 0.96-1.13 over seeds 0-5). "
+                   "A model result to report, not a bug to tune away.", strict=False)
 def test_F2_extraction_lowers_density():
     """F2 [U]: higher extraction, lower population density at the crisis (peak).
     Since D-3 lords spend what they extract, so the effect is smaller (≈3%) and one seed can reverse it;

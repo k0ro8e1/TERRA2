@@ -425,7 +425,8 @@ class Model:
                    "holdings_lt_hstar", "holdings_ge_18", "colonised", "subdivided", "S_v", "F_mean",
                    "flights", "bindings", "withholds", "conversions", "exits", "leases_comp", "sown_area",
                    "missed", "labour_used_share", "byemp_days", "celibacy", "hh_size", "harvest", "stocks_pre",
-                   "pg_post", "mkt_land_nd", "wage_share_nd", "dues_real_acre", "binding_serf", "wage_income_landless", "yield_seed")
+                   "pg_post", "mkt_land_nd", "wage_share_nd", "dues_real_acre", "binding_serf", "wage_income_landless", "yield_seed",
+                   "marr_age", "niche_avail", "celib_share")
 
     def run(self, years=None):
         years = years or self.cfg.years
@@ -436,7 +437,7 @@ class Model:
         return self
 
     def viable_now(self):
-        return self.rec["pop"][-1] > self.p.viability_floor * self.pop_start * CONST["abort_floor"]
+        return self.rec["pop"][-1] > self.p.viability_floor * self.pop0 * CONST["abort_floor"]
 
     def step(self):
         H, p = self.H, self.p
@@ -1040,6 +1041,10 @@ class Model:
         r["celibacy"].append(float(H.celibs[live].sum() / max(H.celibs[live].sum() + H.adults[live].sum(), 1)))
         r["hh_size"].append(pop / max(live.size, 1))
         r["harvest"].append(float(self.flow["harvest"]))
+        r["marr_age"].append(float(getattr(self, "marr_age_obs", [np.nan])[0]))
+        r["niche_avail"].append(float(getattr(self, "niche_avail", np.nan)))
+        fs = getattr(self, "form_stats", (0.0, 0.0, 0.0))
+        r["celib_share"].append(fs[2] / max(sum(fs), 1.0))
         r["yield_seed"].append(float(self.flow["harvest"]) / max(float(self.flow["seed"]), EPS))
         r["stocks_pre"].append(getattr(self, "stocks_pre", 0.0))
         r["pg_post"].append(getattr(self, "pg_post", self.pg))
