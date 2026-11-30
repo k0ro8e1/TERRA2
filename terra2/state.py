@@ -25,7 +25,7 @@ CAT_SERF, CAT_CUSTOMARY, CAT_FREE, CAT_LEASE, CAT_LANDLESS = range(len(POP_CATEG
 _HH_INT = ("adults", "children", "cands", "celibs", "formed", "home", "rule", "hungry_years", "bound_until", "cat",
            "fec_until", "prolet", "lord")
 _HH_FLOAT = ("grain", "cloth", "oxen", "sheep", "arrears", "kappa", "sigma", "dcash", "chi", "cover",
-             "wage_days", "work_avail", "income", "obligations", "wool", "owed_ua", "owed_rent", "dues_paid", "debt", "credit")
+             "wage_days", "work_avail", "income", "obligations", "wool", "owed_ua", "owed_rent", "dues_paid", "debt", "credit", "yinc", "ywage")
 
 
 class Households:

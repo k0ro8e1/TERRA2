@@ -120,10 +120,14 @@ def settle_harvest_wages(m, alive):
 
 
 def cloth_want(m, alive):
-    """Annual cloth want: a fixed budget share of the basket value (no elasticity, R2 orphan #6)."""
-    p = m.p
+    """Annual composite want (audit-fixes #14): the composite takes the budget share s of income (Cobb-Douglas),
+    with income at least the basket (the old fixed want is the floor). Income is last year's net crop plus wage
+    earnings, in grain. So demand rises with income (Engel) and falls with the composite's relative price."""
+    p, H = m.p, m.H
     s = p.second_good_share
-    return s / (1.0 - s) * p.basket_grain * m._ae(alive) * m.pg / m.pc
+    basket = p.basket_grain * m._ae(alive)
+    y = np.maximum(H.yinc[alive], basket / (1.0 - s))
+    return s * y * m.pg / m.pc
 
 
 def lord_cloth_want(m):
@@ -168,16 +172,39 @@ def lord_reserve(m):
     p = m.p
     if m.Lr.wage_last is None:
         return m.Lr.grain.copy()
-    return p.basket_grain * p.lord_maint + (m.D_win + m.D_spr) * p.seed_per_acre + m.Lr.wage_last
+    return p.basket_grain * p.lord_maint + (m.D_win + m.D_spr) * p.seed_per_acre + m.Lr.wage_last + m.Lr.outlay
+
+
+def food_target(m, alive):
+    """Grain a household needs to hold now: food until the next harvest, next year's seed once the harvest is
+    in, and obligations owed. Below it a household is short of food."""
+    H, p = m.H, m.p
+    left = max(getattr(m, "sessions_left", 1) - 1, 0)          # quarters of consumption before the next harvest
+    seed = m.seed_need[alive] if left >= Q else 0.0
+    return p.basket_grain * m._ae(alive) * left / Q + seed + H.owed_rent[alive] \
+        + H.owed_ua[alive] / max(m.pg * m.P_level, EPS)
 
 
 def goods_session(m, alive):
+    """audit-fixes (#1, #14): food comes first and surplus has an outlet.
+    * Composite above a household's want is offered for grain at any price, so supply rises with its price.
+    * A household short of food (grain below food_target) also offers composite within its want, as far as the
+      shortfall: food first.
+    * A household above its reserve offers surplus grain for its composite want, which rises with income.
+    (A version in which only needy households sold composite had both offers fixed in grain value, so no
+    relative price could clear the market and pc/pg ran away; rejected.)"""
     H, p = m.H, m.p
     pg, pc = m.pg, m.pc
-    surplus = np.maximum(H.grain[alive] - reserve(m, alive), 0.0)
-    cw = np.maximum(cloth_want(m, alive) - H.cloth[alive], 0.0)
-    og_h = np.minimum(surplus * pg, cw * pc)                       # value of grain offered for cloth
-    oc_h = np.maximum(H.cloth[alive] - cloth_want(m, alive), 0.0) * pc  # value of cloth offered for grain
+    res = reserve(m, alive)
+    surplus = np.maximum(H.grain[alive] - res, 0.0)
+    want = cloth_want(m, alive)
+    cw = np.maximum(want - H.cloth[alive], 0.0)
+    og_h = np.minimum(surplus * pg, cw * pc)                              # value of grain offered
+    short = np.maximum(food_target(m, alive) - H.grain[alive], 0.0)
+    cloth = np.maximum(H.cloth[alive], 0.0)
+    # composite above the want has only exchange value, so it is offered at any price (supply rises with pc);
+    # a household short of food offers composite within its want too, as far as the shortfall
+    oc_h = np.maximum(np.maximum(cloth - want, 0.0) * pc, np.minimum(cloth * pc, short * pg))
     if m.lords_on and m.cfg.lord_spend:
         # D-3: lords' income is rent, not their own produce; stored grain only spoils, so grain above the
         # reserve is spent on the composite, spread evenly over the sessions left before the next harvest.

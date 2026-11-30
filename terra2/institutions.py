@@ -147,7 +147,14 @@ def _wage_opportunity(m):
         return 0.0
     earn_per_worker = float(days.sum() * m.wage) / sup_workers
     family = (2 + p.child_ae * p.init_children) * p.basket_grain
-    return float(min(1.0, 2 * earn_per_worker / family))
+    # audit-fixes (#5): uncapped; the readiness hazard bounds how fast anyone marries (see formation)
+    return float(2 * earn_per_worker / family)
+
+
+def marr_age_now(m):
+    """audit-fixes (#7): the current emergent peasant marriage age (last year's niche couples), for couples
+    formed outside the formation hazards (heirs, partible splits, migrants); Levine's 26 before any is seen."""
+    return float(getattr(m, "marr_age_run", m.p.marr_age_peasant))
 
 
 def _subdividers(m, alive):
@@ -248,6 +255,8 @@ def formation(m, alive):
         h_par = ht[np.searchsorted(alive, parents)]   # expected wait follows the total (competing) hazard
         age = p.cand_entry_age + 1.0 / np.maximum(h_par, EPS)
         m.marr_age_obs[int(prolet)] = float(age.mean())
+        if not prolet:
+            m.marr_age_run = float(age.mean())
         H.fec_until[ids] = m.year + np.maximum(0, np.rint(p.fecund_end_age - age)).astype(np.int64)
         H.prolet[ids] = int(prolet)
         H.home[ids] = H.home[parents]
@@ -300,7 +309,7 @@ def migration(m):
         ids = H.add(k)
         H.adults[ids] = 2
         H.formed[ids] = m.year
-        H.fec_until[ids] = m.year + int(p.fecund_end_age - p.marr_age_peasant)
+        H.fec_until[ids] = m.year + int(p.fecund_end_age - marr_age_now(m))
         cells = rng.integers(0, m.n_settled, k)
         H.home[ids] = cells
         H.lord[ids] = P.estate[cells]
@@ -390,7 +399,7 @@ def succession(m):
     H.celibs[gone] -= take_e
     H.children[gone] -= take_k
     H.formed[gone] = m.year
-    H.fec_until[gone] = np.where(take_c == 2, m.year + int(p.fecund_end_age - p.marr_age_peasant), m.year)
+    H.fec_until[gone] = np.where(take_c == 2, m.year + int(p.fecund_end_age - marr_age_now(m)), m.year)
     # a single heir marries a candidate from another household when one is available
     single = gone[(H.adults[gone] == 1) & (take_k == 0)]
     if single.size:
@@ -401,7 +410,7 @@ def succession(m):
             np.subtract.at(H.cands, donors, 1)
             wed = single[:k]
             H.adults[wed] = 2
-            H.fec_until[wed] = m.year + int(p.fecund_end_age - p.marr_age_peasant)
+            H.fec_until[wed] = m.year + int(p.fecund_end_age - marr_age_now(m))
             for c_from, c_to in zip(H.cat[donors], H.cat[wed]):
                 m.L.population.moves[(POP_CATEGORIES[c_from], POP_CATEGORIES[c_to])] += 1
     ext = gone[H.adults[gone] == 0]
@@ -437,7 +446,7 @@ def succession(m):
     H.adults[ids] = 2
     H.cands[split] -= 2
     H.formed[ids] = m.year
-    H.fec_until[ids] = m.year + int(p.fecund_end_age - p.marr_age_peasant)
+    H.fec_until[ids] = m.year + int(p.fecund_end_age - marr_age_now(m))
     H.home[ids], H.lord[ids], H.cat[ids] = H.home[split], H.lord[split], H.cat[split]
     H.cover[ids] = 1.0
     for par, child in zip(split, ids):

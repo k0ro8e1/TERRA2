@@ -257,6 +257,7 @@ class Model:
         self.Lr.hired_days = np.zeros(n_l)
         self.Lr.service_days = np.zeros(n_l)
         self.Lr.credit = np.zeros(n_l)
+        self.Lr.outlay = np.zeros(n_l)   # audit-fixes (#8): grain lords have committed to pay out as service wages
         self.Lr.wage_paid = np.zeros(n_l)
         self.Lr.wage_last = None        # lords spend from their second year, once they know their wage bill
         self.S_v0 = p.S_v0
@@ -470,6 +471,8 @@ class Model:
             self.Lr.wage_last = self.Lr.wage_paid.copy()
         self.Lr.wage_paid[:] = 0.0
         self.loans_year = self.repaid_year = 0.0
+        if not hasattr(self, "credit_DS"):
+            self.credit_DS = [0.0, 0.0]
         self.Lr.harvest = np.zeros(max(self.n_lords, 1))
         self.dlate = {k: np.zeros(max(self.n_lords, 1)) for k in "wsh"}
         self.dmissed = {k: np.zeros(max(self.n_lords, 1)) for k in "wsh"}
@@ -675,20 +678,31 @@ class Model:
         thresh = last * 0.5 / p.thresh_bu_day
         if q == Q1:
             thresh = thresh + self._rest_days(self.A_win[alive] + self.A_spr[alive]) / Q
-        cap_after = np.minimum(np.maximum(cap - thresh, 0.0), p.byemp_days)
+        # audit-fixes (#11): byemp_days is Clark's observed household by-employment (two adult workers), applied
+        # per worker; a household short of food works its whole slack capacity (work rises with unmet need)
+        free = np.maximum(cap - thresh, 0.0)
+        needy = H.grain[alive] < mkt.food_target(self, alive)
+        cap_after = np.where(needy, free, np.minimum(free, p.byemp_days * self._workers(alive) / 2))
         # lords' wool is worked by hired slack labour first, at the slack wage
         lab_w = p.second_good_labour * (1.0 - p.wool_saving)
-        lord_def = self.Lr.wool / p.wool_per_cloth * lab_w
-        _, hired_l, supplied = mkt.labour_session(self, alive, np.zeros(alive.size), lord_def, cap_after, q)
-        lmade = hired_l / lab_w
+        wool_days = self.Lr.wool / p.wool_per_cloth * lab_w
+        # audit-fixes (#8): lords' outlays on enforcement, retinues, clearing, improvement and buying in are paid
+        # as wages for service days, so extraction returns to households instead of leaving the economy
+        w_s = max(mkt.slack_wage(self), EPS)
+        serv_days = self.Lr.outlay / w_s if self.lords_on else np.zeros_like(wool_days)
+        _, hired_l, supplied = mkt.labour_session(self, alive, np.zeros(alive.size), wool_days + serv_days,
+                                                  cap_after, q)
+        wool_hired = np.minimum(hired_l, wool_days)
+        self.Lr.outlay = np.maximum(self.Lr.outlay - (hired_l - wool_hired) * w_s, 0.0)
+        lmade = wool_hired / lab_w
         self.Lr.wool = np.maximum(self.Lr.wool - lmade * p.wool_per_cloth, 0.0)
         self.Lr.cloth += lmade
-        own = cap_after - supplied
+        own = np.maximum(cap_after - supplied, 0.0)
         # D-1: the composite can be made from labour alone; own wool, when there is any, saves labour
-        units_w = np.minimum(H.wool[alive] / p.wool_per_cloth, own / lab_w)
+        units_w = np.clip(np.minimum(H.wool[alive] / p.wool_per_cloth, own / lab_w), 0.0, None)
         units_l = (own - units_w * lab_w) / p.second_good_labour
         made = units_w + units_l
-        H.wool[alive] -= units_w * p.wool_per_cloth
+        H.wool[alive] = np.maximum(H.wool[alive] - units_w * p.wool_per_cloth, 0.0)
         H.cloth[alive] += made
         own_cloth = own
         self.flow["cloth_made"] += made.sum() + lmade.sum()
@@ -755,6 +769,7 @@ class Model:
         self.need_year[alive] += need
         cw = mkt.cloth_want(self, alive) / Q
         use = np.minimum(H.cloth[alive], cw)
+
         H.cloth[alive] -= use
         self.flow["cloth_used"] += use.sum()
         sp = H.grain[alive] * p.spoilage / Q
@@ -780,6 +795,12 @@ class Model:
         alive = np.flatnonzero(H.alive[:H.n])
         net = np.maximum(self.harvest[alive] - self.seed_need[alive], 0.0)
         H.income[alive] = np.where(self.own_days[alive] > 0, net / np.maximum(self.own_days[alive], EPS), 0.0)
+        # audit-fixes (#3): peak-season employment rate, the chance a day offered for hire finds work
+        pk = [(V, S) for (q, V, S, w) in self.lab_stats if q in (Q4, Q2, Q3)]
+        S_tot = sum(S for _, S in pk)
+        self.emp_rate = float(sum(min(V, S) for V, S in pk) / S_tot) if S_tot > 0 else 0.0
+        H.ywage[alive] = self.hired_out[alive] * self.wage
+        H.yinc[alive] = np.maximum(self.harvest[alive] - self.seed_need[alive], 0.0) + H.ywage[alive]
         H.cover[alive] = np.where(self.need_year[alive] > 0,
                                   self.consumed[alive] / np.maximum(self.need_year[alive], EPS), 1.0)
         H.hungry_years[alive] = np.where(H.cover[alive] < p.theta_h, H.hungry_years[alive] + 1, 0)
@@ -847,16 +868,36 @@ class Model:
         H.grain[alive] += food
         self.flow["culled"] += food.sum()
         tgt = self.ox_target[alive]
-        # partial adjustment toward the target (breeding and implicit purchase), halved while hungry
+        # audit-fixes (#15): herds grow toward the target only by breeding (herd_growth is a natural-increase rate,
+        # halved while hungry); animals above the target (less land or pasture) are slaughtered and eaten, not
+        # lost
         rate = np.where(hungry, 0.5, 1.0)
-        H.oxen[alive] = np.clip(H.oxen[alive] + p.herd_growth_cattle * rate * (tgt - H.oxen[alive]), 0.0, None)
+        ox, sh = H.oxen[alive], H.sheep[alive]
         scap = self.sheep_cap[alive]
-        H.sheep[alive] = np.clip(H.sheep[alive] + p.herd_growth_sheep * rate * (scap - H.sheep[alive]), 0.0, None)
+        up_ox = np.where(tgt > ox, p.herd_growth_cattle * rate * (tgt - ox), 0.0)
+        up_sh = np.where(scap > sh, p.herd_growth_sheep * rate * (scap - sh), 0.0)
+        down_ox = np.where(ox > tgt, p.herd_growth_cattle * (ox - tgt), 0.0)
+        down_sh = np.where(sh > scap, p.herd_growth_sheep * (sh - scap), 0.0)
+        H.oxen[alive] = ox + up_ox - down_ox
+        H.sheep[alive] = sh + up_sh - down_sh
+        meat = down_ox * p.ox_food_bu + down_sh * p.sheep_food_bu
+        H.grain[alive] += meat
+        self.flow["culled"] += meat.sum()
         H.wool[alive] += H.sheep[alive] * p.wool_per_sheep
         if self.lords_on:
             dtgt = self.D_ara * p.oxen_per_team / p.acres_per_team
-            self.Lr.oxen = dtgt.copy()
-            self.Lr.sheep = np.maximum(self.D_pas - dtgt * p.pasture_per_ox, 0.0) * p.sheep_per_acre
+            stgt = np.maximum(self.D_pas - dtgt * p.pasture_per_ox, 0.0) * p.sheep_per_acre
+            # audit-fixes (#15): demesne herds also breed toward the target and slaughter the excess
+            if not getattr(self, "_lherd_init", False):     # demesne herds start at their targets
+                self.Lr.oxen, self.Lr.sheep, self._lherd_init = dtgt.copy(), stgt.copy(), True
+            lo, ls = self.Lr.oxen, self.Lr.sheep
+            d_o = np.where(dtgt > lo, p.herd_growth_cattle * (dtgt - lo), -p.herd_growth_cattle * (lo - dtgt))
+            d_s = np.where(stgt > ls, p.herd_growth_sheep * (stgt - ls), -p.herd_growth_sheep * (ls - stgt))
+            lmeat = np.maximum(-d_o, 0.0) * p.ox_food_bu + np.maximum(-d_s, 0.0) * p.sheep_food_bu
+            self.Lr.oxen = lo + d_o
+            self.Lr.sheep = ls + d_s
+            self.Lr.grain += lmeat
+            self.flow["culled"] += lmeat.sum()
             self.Lr.wool += self.Lr.sheep * p.wool_per_sheep
             lf = self.Lr.oxen * p.horse_share * p.oats_per_horse / p.horse_ox_equiv
             lp = np.minimum(self.Lr.grain, lf)
@@ -880,12 +921,17 @@ class Model:
         np.add.at(bc, cat, b)
         np.add.at(dc, cat, inf_d)
         # mortality: background, famine, plague
-        m_child = 1.0 - (p.survival_25 / (1.0 - p.infant_mort)) ** (1.0 / (p.marr_age_peasant - 1))
         # two adult hazards (core has no ages): fecund-age adults so that marriage_broken of marriages end
-        # by death before fecundity ends; older adults so that life expectancy at 25 equals e25
+        # by death before fecundity ends (Levine's statistic, for marriages at his age 26); older adults so that
+        # life expectancy at 25 equals e25
         F = p.fecund_end_age - p.marr_age_peasant
         h_y = -np.log(1.0 - p.marriage_broken) / (2 * F)
-        span = p.fecund_end_age - (p.marr_age_peasant - 1)
+        # audit-fixes (#7): survival to age 25 is a life-table fact, not tied to the marriage age: children face
+        # m_child until they become candidates (cand_entry_age), candidates h_y from then to 25
+        A = CONST["life_table_age"]
+        m_child = 1.0 - (p.survival_25 / (1.0 - p.infant_mort) / np.exp(-h_y * (A - p.cand_entry_age))) \
+            ** (1.0 / p.cand_entry_age)
+        span = p.fecund_end_age - A
         s_y = np.exp(-h_y * span)
         h_o = s_y / max(p.e25 - (1.0 - s_y) / h_y, EPS)
         old = H.fec_until[alive] <= y

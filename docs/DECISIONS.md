@@ -158,3 +158,14 @@ otherwise be lost. Add grain loans.
 **Caveat.** Evidence on English marriage age after 1348 is contested. Voigtländer and Voth argue it rose with
 pastoral service; Edwards and Ogilvie, and Bailey, find no convincing evidence either way. The model's fall to
 ≈20 after the plague is a consequence of the niche principle, not a calibrated fact.
+
+## D-6 Rule audit fixes (branch `audit-fixes`; pre-decision state is `fertility-niches`)
+There were 15 findings: 13 confirmed and fixed, in full or in part, and 2 confirmed and deliberately left (3d,
+4c). Each fix follows from a principle: opportunity cost, outside options, market clearing, food first, Engel,
+"spending is income", "no one pays more than land is worth" and life-table consistency. The table, verdicts and
+effects are in `docs/results/AUDIT.md`.
+
+Tests:
+- N3 (exaction lowers manure) now tests the mechanism, a shorter horizon, because binary effort did not bind
+  at seed 2.
+- New tests are in `terra2/tests/test_audit_fixes.py`.

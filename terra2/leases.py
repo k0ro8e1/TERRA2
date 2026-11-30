@@ -50,9 +50,23 @@ def bidder_pool(m):
     return pool, spare
 
 
+def own_labour_cost(m, lab, spare):
+    """audit-fixes (#3): the cost of working a plot. Days beyond the household's spare days are hired at the
+    wage; its own days are costed at their opportunity cost, the wage times the chance of finding work (last
+    year's peak employment rate)."""
+    hired = np.maximum(lab - spare, 0.0)
+    own = np.minimum(lab, spare)
+    return hired * m.wage + own * m.wage * getattr(m, "emp_rate", 0.0)
+
+
+def plot_value(m, plots, spare=0.0):
+    """What a plot is worth to a holder for a year: expected net crop less the cost of working it."""
+    return expected_plot_crop(m, plots) - own_labour_cost(m, plot_labour(m, plots), spare)
+
+
 @njit
 def _resolve(bids, who, wmax, minb, random_winner, u, nmax):
-    """Sequential second-price resolution with a cap of wmax wins per bidder. who: bidder ids (−1 = none)."""
+    """Sequential second-price resolution with a cap of wmax[h] wins per bidder h. who: bidder ids (−1 = none)."""
     n, k = bids.shape
     win = np.full(n, -1, np.int64)
     rent = np.zeros(n)
@@ -65,7 +79,7 @@ def _resolve(bids, who, wmax, minb, random_winner, u, nmax):
             h = who[j, c]
             if h < 0 or bids[j, c] <= 0.0:
                 continue
-            if wins[h] >= wmax:
+            if wins[h] >= wmax[h]:
                 continue
             cand[cnt] = c
             cnt += 1
@@ -103,15 +117,21 @@ def auction(m, offered, kind):
     who = pool[idx]
     # postplague-basics: a bidder bids on at most w_max plots (as many as it may win), so the number of bidders
     # per plot falls when plots are plentiful relative to bidders; unbid plots go to negotiation or stay vacant.
-    per_plot = rng.binomial(pool.size, min(1.0, p.w_max / order.size), order.size)
+    # audit-fixes (#3): a bidder may win as many plots as its spare labour can work (at least w_max), not a fixed
+    # count, so holdings can grow when land is plentiful; it bids on that many plots.
+    mean_lab = max(float(plot_labour(m, order).mean()), EPS)
+    caps = np.maximum(p.w_max, np.floor(spare / mean_lab))
+    wcap = np.zeros(H.cap, np.int64)
+    wcap[pool] = caps.astype(np.int64)
+    per_plot = rng.binomial(pool.size, min(1.0, float(caps.mean()) / order.size), order.size)
     who = np.where(np.arange(K)[None, :] < np.minimum(per_plot, K)[:, None], who, -1)
     sp = spare[idx]
     crop = expected_plot_crop(m, order)[:, None]
     lab = plot_labour(m, order)[:, None]
     seed_ok = (who >= 0) & (H.grain[np.maximum(who, 0)] >= (p.seed_per_acre * P.area[order])[:, None])
-    bids = np.where(seed_ok, p.phi * np.maximum(crop - np.maximum(lab - sp, 0.0) * m.wage, 0.0), 0.0)
+    bids = np.where(seed_ok, p.phi * np.maximum(crop - own_labour_cost(m, lab, sp), 0.0), 0.0)
     who = np.where(seed_ok, who, -1)
-    win, rent, nb = _resolve(bids, who, int(p.w_max), int(p.min_bidders), m.cfg.null == "N2",
+    win, rent, nb = _resolve(bids, who, wcap, int(p.min_bidders), m.cfg.null == "N2",
                              rng.random(order.size), H.cap)
     sold = win >= 0
     for pl, h, r in zip(order[sold], win[sold], rent[sold]):
@@ -137,6 +157,25 @@ def _let(m, pl, hh, status, rent):
     if m.held_area.size > hh and m.held_area[hh] <= 0:
         H.home[hh] = P.cell[pl]
         H.lord[hh] = P.estate[pl]
+
+
+def surrender(m):
+    """audit-fixes (#2): a leaseholder gives up a lease whose rent exceeds what the plot is now worth to it
+    (expected net crop less the cost of working it). Without this, rents fixed for ~25 years could not follow a
+    collapse in land values; the plot returns to the lord to be re-let at the going rate."""
+    P, H = m.P, m.H
+    lease = np.flatnonzero(((P.status == ST_LEASE_COMP) | (P.status == ST_LEASE_NEG)) & (P.holder >= 0))
+    if lease.size == 0:
+        return lease
+    val = plot_value(m, lease, np.inf)      # the tenant works it itself
+    out = lease[P.rent[lease] > val]
+    if out.size:
+        P.holder[out] = NO_HOLDER
+        P.status[out] = ST_VACANT
+        P.rent[out] = 0.0
+        P.lease_left[out] = 0.0
+        m.counters["surrenders"] = m.counters.get("surrenders", 0) + int(out.size)
+    return out
 
 
 def negotiated(m, plots):
@@ -166,6 +205,11 @@ def negotiated(m, plots):
             left.append(pl)
             continue
         hist = P.custom_ua[pl] / max(m.pg * m.P_level, EPS)
+        # audit-fixes (#3): no one takes land at more than it is worth: the negotiated rent is the historic due,
+        # but no more than the going market rent or the plot's value to its holder (floor 0)
+        mkt_r = m.last_rent_acre * P.area[pl] if getattr(m, "last_rent_acre", 0.0) > 0 else np.inf
+        val = max(float(p.phi * plot_value(m, np.array([pl]), np.inf)[0]), 0.0)
+        hist = min(hist, mkt_r, val)
         _let(m, pl, queue[qi], ST_LEASE_NEG, hist)
         if qi < n_new:      # fertility-niches: only land going to a new or landless household opens a niche
             m.niches_last += float(P.area[pl])
@@ -189,13 +233,23 @@ def distress_sales(m):
         if pl.size < 2:
             continue
         pl = pl[-1]
-        b = pool[rng.choice(pool.size, min(int(p.K_bid), pool.size), replace=False)]
-        b = b[b != s]
+        k = rng.choice(pool.size, min(int(p.K_bid), pool.size), replace=False)
+        b, sp = pool[k], spare[k]
+        keep = b != s
+        b, sp = b[keep], sp[keep]
         if b.size < p.min_bidders:
             continue
+        # audit-fixes (#10): each bidder values the plot at what it is worth to it (net crop less the cost of
+        # working it with its own spare labour) capitalised at δ_h; the highest valuation buys at the second,
+        # capped by what the buyer holds. The price therefore falls when land is plentiful or labour dear.
         crop = expected_plot_crop(m, np.array([pl]))[0]
-        buyer = b[int(np.argmax(H.grain[b]))]
-        price = min(p.phi * crop / max(p.delta_h, EPS), float(max(H.grain[buyer], 0.0)))
+        lab = plot_labour(m, np.array([pl]))[0]
+        val = np.maximum(p.phi * (crop - own_labour_cost(m, lab, sp)), 0.0) / max(p.delta_h, EPS)
+        o = np.argsort(-val)
+        if val[o[0]] <= 0:
+            continue
+        buyer = b[o[0]]
+        price = min(float(val[o[1]]), float(max(H.grain[buyer], 0.0)))
         H.grain[buyer] -= price
         H.grain[s] += price
         P.holder[pl] = buyer

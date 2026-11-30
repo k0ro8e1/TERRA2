@@ -39,6 +39,7 @@ def init_lords(m):
     m.Lr.lost = []
     m.Lr.levy_age = np.zeros(nl, dtype=np.int64)
     m.Lr.levied = np.zeros(nl, dtype=bool)
+    m.Lr.outlay = np.zeros(nl)
     ara = P.use == USE_ARABLE
     y_acre = float((I.ymax_of(m) * m.ysat(P.N) * p.peasant_yield_ratio)[ara].mean())
     per_farm_acre = y_acre * (1.0 - p.fallow_share) * p.arable_share
@@ -65,6 +66,17 @@ def init_lords(m):
     m.Lr.oxen = (np.bincount(P.estate, P.area * (P.status == ST_DEMESNE) * ara, nl)
                  * p.oxen_per_team / p.acres_per_team)
     update_obligations(m)
+
+
+def alt_rent_acre(m):
+    """audit-fixes (#4, #6): what land costs a tenant elsewhere in the region, per acre in grain: the going
+    auction rent where land is let competitively, else the customary due on settled land."""
+    P = m.P
+    if m.arm_now in LEASING_ARMS and getattr(m, "last_rent_acre", 0.0) > 0:
+        return float(m.last_rent_acre)
+    nominal = max(m.pg * m.P_level, EPS)
+    s = P.use != USE_WASTE
+    return float(P.custom_ua[s].sum() / max(P.area[s].sum(), EPS) / nominal)
 
 
 def p_enf(m):
@@ -123,9 +135,8 @@ def enforcement_quarter(m):
     P, p = m.P, m.p
     tenants = np.bincount(P.estate, (P.holder >= 0) & ((P.status == ST_SERF) | (P.status == ST_CUSTOMARY)), m.n_lords)
     cost = p.c_e * tenants
-    paid = np.minimum(m.Lr.grain, cost)
-    m.Lr.grain -= paid
-    m.flow["lord_use"] += paid.sum()
+    paid = np.minimum(np.maximum(m.Lr.grain - m.Lr.outlay, 0.0), cost)
+    m.Lr.outlay += paid                      # audit-fixes (#8): paid to reeves and bailiffs as service wages
     short = np.where(cost > 0, 1.0 - paid / np.maximum(cost, EPS), 0.0)
     m.Lr.F *= 1.0 - p.delta_s * short
     m.S_v += p.delta_s * (m.S_v0 - m.S_v)
@@ -138,9 +149,12 @@ def settle_obligations(m, alive):
     update_obligations(m)
     nominal = max(m.pg * m.P_level, EPS)
     due = H.owed_ua[alive] / nominal + H.owed_rent[alive]
-    pay_now = np.clip(H.grain[alive], 0.0, due)
+    # audit-fixes (#13): dues and rent come out of grain above the year's food and seed; a shortfall becomes
+    # arrears (and, past theta_a, exit) rather than starving the tenant at once
+    floor = p.basket_grain * m._ae(alive) + m.seed_need[alive]
+    pay_now = np.clip(H.grain[alive] - floor, 0.0, due)
     # arrears are repaid only out of grain above the year's food and seed
-    spare = np.maximum(H.grain[alive] - pay_now - p.basket_grain * m._ae(alive) - m.seed_need[alive], 0.0)
+    spare = np.maximum(H.grain[alive] - pay_now - floor, 0.0)
     to_arrears = np.minimum(spare, H.arrears[alive])
     pay = pay_now + to_arrears
     H.grain[alive] -= pay
@@ -185,7 +199,8 @@ def annual(m):
     offered = _succession_events(m)
     _lord_options(m)
     _withholding(m)
-    offered = np.concatenate([offered, _enclosure(m), _lease_expiry(m)])
+    offered = np.concatenate([offered, _enclosure(m), _lease_expiry(m),
+                              LS.surrender(m) if m.arm_now in LEASING_ARMS else np.zeros(0, dtype=np.int64)])
     arm = m.arm_now
     vac = np.flatnonzero((P.status == ST_VACANT) & (P.use != USE_WASTE) & (P.holder == NO_HOLDER))
     if arm in LEASING_ARMS:
@@ -246,9 +261,14 @@ def _flight(m):
     cust = (P.status == ST_SERF) | (P.status == ST_CUSTOMARY)
     over = np.bincount(hi, hold & cust & (P.dues_ua > P.custom_ua * (1.0 + p.w_star)), H.cap)[live] > 0
     bound = H.bound_until[live] > m.year
-    face = (over | bound) & (m.held_area[live] > 0)
+    # audit-fixes (#4): tenants also leave for better terms, not only when starving: the gain from leaving is
+    # what their dues cost above land at the going rate elsewhere, as a share of their net crop
+    tenant = np.bincount(hi, hold & cust, H.cap)[live] > 0
+    net = np.maximum(m.expected_harvest_hh[live] - m.seed_need[live], EPS)
+    gain = np.clip((H.obligations[live] - alt_rent_acre(m) * m.held_area[live]) / net, 0.0, 1.0)
+    face = (over | bound | (tenant & (gain > 0))) & (m.held_area[live] > 0)
     hard = np.maximum(0.0, 1.0 - H.cover[live])
-    pr = p.f0 * (1.0 - m.C_l) * hard
+    pr = p.f0 * (1.0 - m.C_l) * np.maximum(hard, gain)
     go = live[face & (rng.random(live.size) < pr)]
     if go.size:
         _release(m, go)
@@ -424,9 +444,8 @@ def _political_accumulation(m):
     """P_l = p0 · income · (mean rival F / own F)^p1, spent (consumed) each year (§1.4)."""
     Lr, p = m.Lr, m.p
     rel = np.where(Lr.F > 0, Lr.F.mean() / np.maximum(Lr.F, EPS), 1.0)
-    spend = np.minimum(np.maximum(Lr.grain, 0.0), p.p0 * np.maximum(Lr.income, 0.0) * rel ** p.p1)
-    Lr.grain -= spend
-    m.flow["lord_use"] += spend.sum()
+    spend = np.minimum(np.maximum(Lr.grain - Lr.outlay, 0.0), p.p0 * np.maximum(Lr.income, 0.0) * rel ** p.p1)
+    Lr.outlay += spend                       # audit-fixes (#8): retinues and followers are paid
 
 
 def _lord_options(m):
@@ -444,14 +463,23 @@ def _lord_options(m):
     live = np.flatnonzero(H.alive[: H.n])
     ok_share = np.bincount(H.lord[live], H.arrears[live] <= 0, nl) / np.maximum(np.bincount(H.lord[live], minlength=nl), 1)
     # L-levy
-    levy = p.dues_step * ua * ok_share * (1.0 - m.S_v * (1.0 - pe))
+    # audit-fixes (#4): a levy only pays on tenants who would not do better elsewhere after it; on the rest
+    # the lord gains nothing (they leave or withhold), so dues are capped by the land market
+    alt = alt_rent_acre(m)
+    after = P.dues_ua * (1.0 + p.dues_step) / nominal
+    stay = tenant_mask & (after <= alt * P.area)
+    stay_share = np.bincount(P.estate, stay, nl) / np.maximum(tenants, 1)
+    levy = p.dues_step * ua * ok_share * stay_share * (1.0 - m.S_v * (1.0 - pe))
     # L-col: a block of frontier plots settled on customary tenure
     front = np.flatnonzero(P.use == USE_WASTE)
     k = int(p.col_block)
     acres_block = float(P.area[front[:k]].sum()) if front.size else 0.0
     col = np.full(nl, -np.inf)
-    if front.size >= 1:
-        dues_new = m.dues_acre0 * acres_block
+    # audit-fixes (#6): new land is worth the current going rent or due, and only if someone wants land: while
+    # settled land stands vacant, a newly cleared block would find no tenant
+    vacant_now = np.any((P.status == ST_VACANT) & (P.use != USE_WASTE))
+    if front.size >= 1 and not vacant_now:
+        dues_new = alt * acres_block
         col[:] = dues_new - rho * p.col_cost * acres_block
     # L-buy: plots vacant this year whose expected rent exceeds dues
     vac = np.flatnonzero((P.status == ST_VACANT) & (P.use != USE_WASTE))
@@ -491,7 +519,7 @@ def _lord_options(m):
     opts = np.vstack([levy, col, buy, coerce, improve, lease])
     best = opts.argmax(axis=0)
     val = opts.max(axis=0)
-    budget = Lr.grain - p.basket_grain * p.lord_maint
+    budget = Lr.grain - p.basket_grain * p.lord_maint - Lr.outlay
     m.lease_out_now = np.zeros(0, dtype=np.int64)
     chosen_lease = []
     for e in range(nl):
@@ -504,13 +532,12 @@ def _lord_options(m):
             Lr.levied[e] = True
         elif b == O_COL and budget[e] >= p.col_cost * acres_block:
             fr = np.flatnonzero(P.use == USE_WASTE)[:k]
-            Lr.grain[e] -= p.col_cost * acres_block
-            m.flow["lord_use"] += p.col_cost * acres_block
+            Lr.outlay[e] += p.col_cost * acres_block
             P.use[fr] = USE_ARABLE
             P.status[fr] = ST_VACANT
             P.estate[fr] = e
             P.N[fr] = m.N_eq[0]
-            P.custom_ua[fr] = m.dues_acre0 * P.area[fr] * nominal
+            P.custom_ua[fr] = alt * P.area[fr] * nominal
             P.dues_ua[fr] = P.custom_ua[fr]
             m.counters["colonised"] += int(fr.size)
         elif b == O_BUY:
@@ -519,25 +546,21 @@ def _lord_options(m):
                 pl = cand[0]
                 price = P.custom_ua[pl] / nominal / max(rho, EPS)
                 if budget[e] >= price:
-                    Lr.grain[e] -= price
-                    m.flow["lord_use"] += price
+                    Lr.outlay[e] += price
                     P.status[pl] = ST_DEMESNE
         elif b == O_COERCE and budget[e] >= p.c_e * tenants[e] * Q * p.coerce_step:
             Lr.F[e] += dF[e] * p.levy_eff
             cost = p.c_e * tenants[e] * Q * p.coerce_step
-            Lr.grain[e] -= cost
-            m.flow["lord_use"] += cost
+            Lr.outlay[e] += cost
         elif b == O_IMPROVE:
             sel = (P.estate == e) & (P.status == ST_DEMESNE) & (P.use == USE_ARABLE)
             cost = p.improve_cost_share * p.col_cost * float(P.area[sel].sum())
             if budget[e] >= cost:
                 P.N[sel] += p.improve_N
-                Lr.grain[e] -= cost
-                m.flow["lord_use"] += cost
+                Lr.outlay[e] += cost
         elif b == O_LEASE:
             dem, gain = m._lease_gain
             mine = dem[(P.estate[dem] == e) & (gain > 0)]
-            cap = max(1, int(np.ceil(p.lease_out_cap * np.count_nonzero(P.estate[dem] == e))))
-            chosen_lease.extend(mine[:cap].tolist())
+            chosen_lease.extend(mine.tolist())      # audit-fixes (#12): every plot whose lease beats keeping it
     m.lease_out_now = np.array(chosen_lease, dtype=np.int64)
     m.lord_choice = best

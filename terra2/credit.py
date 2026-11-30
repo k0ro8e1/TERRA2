@@ -26,9 +26,31 @@ Q3 = CONST["Q3"]
 
 
 def loan_rate(p):
-    """Interest on grain loans: the lender's risk-free return grossed up for expected default,
+    """Starting interest on grain loans: the lender's risk-free return grossed up for expected default,
     (1 + r) (1 − default_rate) = 1 + risk_free_rate."""
     return (1.0 + p.risk_free_rate) / (1.0 - p.default_rate) - 1.0
+
+
+def rate(m):
+    """audit-fixes (#9): the current loan rate, which clears the loan market (see annual)."""
+    if not hasattr(m, "loan_r"):
+        m.loan_r = loan_rate(m.p)
+    return m.loan_r
+
+
+def rate_floor(p):
+    """A lender can always hold the composite instead, at zero return; so it lends only if, after expected
+    default, it gets back at least what it lent."""
+    return 1.0 / (1.0 - p.default_rate) - 1.0
+
+
+def capacity(m, alive):
+    """audit-fixes (#9): what a household can repay in a year: expected net crop plus wage earnings, less a
+    year's food. The landless pledge their wages."""
+    H, p = m.H, m.p
+    crop = np.maximum(m.expected_harvest_hh[alive] - m.seed_need[alive], 0.0)
+    wages = H.ywage[alive]                   # last year's wage earnings
+    return np.maximum(crop + wages - p.basket_grain * m._ae(alive), 0.0)
 
 
 def _shrink(arr, idx, amount):
@@ -60,12 +82,14 @@ def session(m, alive):
     need = p.basket_grain * m._ae(alive) / Q
     protect = m.seed_need[alive] if m.quarter == Q3 else 0.0
     short = np.maximum(need - np.maximum(H.grain[alive] - protect, 0.0), 0.0)
-    pledge = np.maximum(m.expected_harvest_hh[alive] - m.seed_need[alive], 0.0) / (1.0 + loan_rate(p))
+    pledge = capacity(m, alive) / (1.0 + rate(m))
     want = np.minimum(short, np.maximum(pledge - H.debt[alive], 0.0))
     give_h = np.maximum(H.grain[alive] - mkt.reserve(m, alive), 0.0)
     give_h = np.where(want > 0, 0.0, give_h)            # no one lends and borrows in the same quarter
     give_l = np.maximum(m.Lr.grain - mkt.lord_reserve(m), 0.0) if m.lords_on else np.zeros_like(m.Lr.grain)
     D, S = want.sum(), give_h.sum() + give_l.sum()
+    m.credit_DS[0] += D
+    m.credit_DS[1] += S
     X = min(D, S)
     if X <= 0:
         return
@@ -83,11 +107,13 @@ def annual(m, alive):
     """Michaelmas: interest, repayment from grain above seed, write-off of the default share."""
     H, p = m.H, m.p
     live, _ = _creditors(m)
-    g = 1.0 + loan_rate(p)
+    g = 1.0 + rate(m)
     H.debt[live] *= g
     H.credit[live] *= g
     m.Lr.credit *= g
-    pay = np.minimum(H.debt[alive], np.maximum(H.grain[alive] - m.seed_need[alive], 0.0))
+    # repaid out of grain above next year's seed and a year's food, as arrears are (audit-fixes #9)
+    keep = m.seed_need[alive] + p.basket_grain * m._ae(alive)
+    pay = np.minimum(H.debt[alive], np.maximum(H.grain[alive] - keep, 0.0))
     R = float(pay.sum())
     H.grain[alive] -= pay
     H.debt[alive] -= pay
@@ -100,9 +126,9 @@ def annual(m, alive):
         m.Lr.credit *= 1.0 - f
     # debt beyond what the borrower's expected net crop could ever repay is uncollectable and written off
     # (without this, unpaid debt compounds at the interest rate without limit)
-    net = np.maximum(m.expected_harvest_hh[alive] - m.seed_need[alive], 0.0)
+    # debt is uncollectable beyond the value of the borrower's repayment capacity in perpetuity (capacity ÷ rate)
     w = H.debt[alive] * p.default_rate
-    w = np.maximum(w, H.debt[alive] - net)
+    w = np.maximum(w, H.debt[alive] - capacity(m, alive) / max(rate(m), EPS))
     H.debt[alive] -= w
     _shrink_claims(m, float(w.sum()))
     # absorb floating-point drift (it would otherwise compound at the interest rate)
@@ -112,6 +138,12 @@ def annual(m, alive):
         H.credit[live] *= D / C
         m.Lr.credit *= D / C
     m.repaid_year = R
+    # the rate moves with the year's excess demand for loans, like a posted price, floored at zero real return
+    D_y, S_y = m.credit_DS
+    if m.cfg.market_live and S_y > 0:
+        chg = float(np.clip(p.lambda_p * (D_y - S_y) / S_y, -p.c_max, p.c_max))
+        m.loan_r = max(rate(m) * (1.0 + chg), rate_floor(p))
+    m.credit_DS = [0.0, 0.0]
 
 
 def writeoff(m, hh):
