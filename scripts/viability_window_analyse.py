@@ -5,7 +5,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from terra2.register import build_stage1a  # noqa: E402
 
 RES = pathlib.Path(__file__).resolve().parents[1] / "results"
-D = pickle.load((RES / "viability_window.pkl").open("rb"))
+NAME = sys.argv[1] if len(sys.argv) > 1 else "viability_window"
+D = pickle.load((RES / f"{NAME}.pkl").open("rb"))
 R = build_stage1a()
 rs = [r for r in D["prior"] if r.get("ok")]
 draws = D["draws"]
@@ -76,5 +77,5 @@ P("|---|---|---|---|---|---|")
 for j in order:
     q = R.get(names[j])
     P(f"| {names[j]} | {q.cls} {q.conf or ''} | {X[v, j].mean():.3g} | {X[~v, j].mean():.3g} | {smd[j]:+.2f} | {q.lo:g}–{q.hi:g} |")
-(RES / "viability_window.md").write_text("\n".join(lines))
+(RES / f"{NAME}.md").write_text("\n".join(lines))
 print("\n".join(lines))

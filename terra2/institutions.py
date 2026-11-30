@@ -7,6 +7,7 @@ from __future__ import annotations
 import numpy as np
 
 from .register import CONST
+from . import credit
 from .state import (NO_HOLDER, USE_ARABLE, USE_PASTURE, USE_WASTE, ST_SERF, ST_CUSTOMARY, ST_FREE, ST_DEMESNE,
                     ST_LEASE_NEG, ST_LEASE_COMP, ST_VACANT, FIX_FIXED, FIX_ARBITRARY, RULE_SUB, RULE_COERCED,
                     RULE_COMP, CAT_LANDLESS, POP_CATEGORIES)
@@ -125,10 +126,11 @@ def dues_share(m):
 
 
 def claims_residual(m):
+    r = credit.residual(m)
     if not m.lords_on:
-        return 0.0
+        return r
     from .lords import claims_residual as cr
-    return cr(m)
+    return max(cr(m), r)
 
 
 # =================================================================================================
@@ -271,7 +273,7 @@ def migration(m):
             H.grain[go] = 0.0
             H.cloth[go] = 0.0
             H.alive[go] = False
-            claims_writeoff(m, go) if m.lords_on else None
+            claims_writeoff(m, go) if m.lords_on else credit.writeoff(m, go)
     vac = int(((P.status == ST_VACANT) & (P.use != USE_WASTE)).sum())
     k = int(rng.poisson(p.immig_rate * vac)) if (vac and mode in ("both", "in")) else 0
     if k:
@@ -361,6 +363,7 @@ def succession(m):
             np.add.at(m.Lr.cloth, H.lord[ext], H.cloth[ext])
             claims_writeoff(m, ext)
         else:
+            credit.writeoff(m, ext)
             m.flow["escheat"] += float(H.grain[ext].sum())
             m.flow["cloth_escheat"] = m.flow.get("cloth_escheat", 0.0) + float(H.cloth[ext].sum())
         H.grain[ext] = 0.0

@@ -63,3 +63,39 @@ environment has 2 cores and a session cannot run that long.
 **Unchanged:** every threshold and pass/fail rule, the CRN pairing, the corners and nulls, and one look.
 
 **Look budget:** two looks. This reduced run is look 1. The full-size run is look 2 and supersedes it.
+
+## D-3 Lords spend their surplus; grain loans (branch `lord-sales`; pre-decision state is `viability-window`)
+
+**Problem.** Measured from the start of the burn-in, 0 of 300 prior draws were viable, including inside the
+historical harvest:seed window (`docs/results/VIABILITY_WINDOW.md`). About 60% of households starved while
+lords and large holders held several years of grain, and spoilage exceeded consumption. The model had no channel
+from surplus stocks to deficit households.
+
+**Decided by the user (2026-11-30):** lords sell surplus on the local market, driven by their high propensity
+to consume (which should follow from their role, not be asserted) and by selling off old grain that would
+otherwise be lost. Add grain loans.
+
+**Provisional implementation (my choices, flagged).**
+- **Lords' spending.** A lord holds back a reserve: a year's maintenance, demesne seed and last year's wage
+  bill. Grain above it is offered for the composite, spread evenly over the goods sessions left before the next
+  harvest. The composite bought is consumed, not resold. No propensity parameter: the rule follows from
+  - rent income, which carries no production cost beyond the reserve;
+  - stored grain only spoils;
+  - the lord has no other use for grain in Stage 1a except lending.
+
+  The role derivation proper (retinue, hospitality and status competition setting a consumption level) is
+  deferred. In effect this is a marginal propensity to consume of 1 out of surplus above the reserve.
+  - Lords hold their whole stock in their first year, until their wage bill is known.
+- **Grain loans** (`terra2/credit.py`):
+  - Landholders short of a quarter's basket borrow from anyone holding grain above reserve. Unmatched lord
+    surplus is lent too.
+  - Credit is capped by the borrower's expected net crop ÷ (1 + interest). The landless cannot pledge a crop
+    and get no credit.
+  - Matching is pooled and pro rata.
+  - At Michaelmas: interest, then repayment from grain above next year's seed, then `default_rate` written
+    off. Unpaid debt rolls over.
+  - New ev parameter `loan_interest`: 0.10 (range 0–0.25, grade C, no source found).
+- **Not included:** debt-driven land sales, peasant demand above their cloth want, slack-season service
+  employment, and alms. Large peasant holders still hoard and spoil what they cannot lend.
+
+**Unchanged:** fr count (31), all thresholds, viability measured from the start of the burn-in.

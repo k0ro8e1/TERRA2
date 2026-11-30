@@ -84,6 +84,7 @@ def labour_session(m, alive, hh_def, lord_def, supply, q, mv_h=None, mv_l=None):
     else:
         H.grain[alive] -= pay_h
         m.Lr.grain -= pay_l
+        m.Lr.wage_paid += pay_l
         H.grain[alive] += earn
     m.L.coupling.record(hired, w * m.pg * m.P_level, hired * w * m.pg * m.P_level)
     if peak:
@@ -107,6 +108,7 @@ def settle_harvest_wages(m, alive):
     paid_l = np.minimum(m.wage_bill_l, np.maximum(m.Lr.grain, 0.0))
     H.grain[alive] -= paid_h
     m.Lr.grain -= paid_l
+    m.Lr.wage_paid += paid_l
     due = m.wage_due[alive]
     tot_due, tot_paid = due.sum(), paid_h.sum() + paid_l.sum()
     if tot_due > 0:
@@ -160,6 +162,15 @@ def reserve(m, alive):
     return need + m.seed_need[alive] + H.owed_rent[alive] + H.owed_ua[alive] / max(m.pg * m.P_level, EPS)
 
 
+def lord_reserve(m):
+    """Grain a lord holds back: a year's household maintenance, demesne seed and last year's wage bill. Before
+    the wage bill is known (first year) the whole stock is held."""
+    p = m.p
+    if m.Lr.wage_last is None:
+        return m.Lr.grain.copy()
+    return p.basket_grain * p.lord_maint + (m.D_win + m.D_spr) * p.seed_per_acre + m.Lr.wage_last
+
+
 def goods_session(m, alive):
     H, p = m.H, m.p
     pg, pc = m.pg, m.pc
@@ -167,7 +178,14 @@ def goods_session(m, alive):
     cw = np.maximum(cloth_want(m, alive) - H.cloth[alive], 0.0)
     og_h = np.minimum(surplus * pg, cw * pc)                       # value of grain offered for cloth
     oc_h = np.maximum(H.cloth[alive] - cloth_want(m, alive), 0.0) * pc  # value of cloth offered for grain
-    if m.lords_on:
+    if m.lords_on and m.cfg.lord_spend:
+        # D-3: lords' income is rent, not their own produce; stored grain only spoils, so grain above the
+        # reserve is spent on the composite, spread evenly over the sessions left before the next harvest.
+        # Their composite is consumed, not resold.
+        lsur = np.maximum(m.Lr.grain - lord_reserve(m), 0.0)
+        og_l = lsur * pg / max(getattr(m, "sessions_left", 1), 1)
+        oc_l = np.zeros_like(og_l)
+    elif m.lords_on:
         lres = p.basket_grain * p.lord_maint + (m.D_win + m.D_spr) * p.seed_per_acre
         lsur = np.maximum(m.Lr.grain - lres, 0.0)
         lcw = np.maximum(lord_cloth_want(m) - m.Lr.cloth, 0.0)

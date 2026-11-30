@@ -160,6 +160,8 @@ def claims_writeoff(m, hh):
     H = m.H
     np.subtract.at(m.Lr.recv, H.lord[hh], H.arrears[hh])
     H.arrears[hh] = 0.0
+    from .credit import writeoff
+    writeoff(m, hh)
 
 
 def claims_residual(m):

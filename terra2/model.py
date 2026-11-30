@@ -23,6 +23,7 @@ from .state import (Households, Plots, Lords, rng_streams, NO_HOLDER,
 from .ledgers import Ledgers
 from . import institutions as inst
 from . import market as mkt
+from . import credit
 
 EPS = CONST["eps"]
 Q = CONST["quarters"]
@@ -31,6 +32,9 @@ A2H = CONST["acres_per_ha"]
 H2A = CONST["ha_per_acre"]
 Q4, Q1, Q2, Q3 = CONST["Q4"], CONST["Q1"], CONST["Q2"], CONST["Q3"]
 QUARTER_ORDER = (Q4, Q1, Q2, Q3)
+# goods sessions left before the next harvest, this one included (Q3's pre-harvest session is set to 1 inline)
+SESSIONS_LEFT = {q: len(QUARTER_ORDER) - i for i, q in enumerate(QUARTER_ORDER)}
+SESSIONS_LEFT[Q3] = len(QUARTER_ORDER) + 1     # post-harvest session: a full year of sessions ahead
 
 
 @dataclass
@@ -59,6 +63,8 @@ class Config:
     migration_valve: bool = False  # island-valves: emigration of hungry landless, immigration to vacancies
     migration_mode: str = "both"   # island-split: "both", "out" (emigration only), "in" (immigration only)
     refill_uncap: bool = False     # refill-fix: niche availability above 1 raises the marriage hazard
+    lord_spend: bool = True        # D-3: lords spend grain above their reserve on the composite
+    credit: bool = True            # D-3: grain loans
     refill_bid: bool = False       # refill-fix: forming couples bid for vacant plots in the leasing arms
     record_hh: bool = False
     burn_in: bool = True
@@ -250,6 +256,9 @@ class Model:
         self.Lr.cloth = np.zeros(n_l)
         self.Lr.hired_days = np.zeros(n_l)
         self.Lr.service_days = np.zeros(n_l)
+        self.Lr.credit = np.zeros(n_l)
+        self.Lr.wage_paid = np.zeros(n_l)
+        self.Lr.wage_last = None        # lords spend from their second year, once they know their wage bill
         self.S_v0 = p.S_v0
         self.S_v = np.full(n_l, p.S_v0)
         self.C_l = p.C_l
@@ -453,6 +462,10 @@ class Model:
         self.byemp = np.zeros(n)
         self.Lr.hired_days[:] = 0.0
         self.Lr.service_days[:] = 0.0
+        if self.year > 0 or self.Lr.wage_last is not None:
+            self.Lr.wage_last = self.Lr.wage_paid.copy()
+        self.Lr.wage_paid[:] = 0.0
+        self.loans_year = self.repaid_year = 0.0
         self.Lr.harvest = np.zeros(max(self.n_lords, 1))
         self.dlate = {k: np.zeros(max(self.n_lords, 1)) for k in "wsh"}
         self.dmissed = {k: np.zeros(max(self.n_lords, 1)) for k in "wsh"}
@@ -475,6 +488,7 @@ class Model:
         else:
             self._slack_work(q, alive)
         if q == Q3:
+            self.sessions_left = 1
             mkt.goods_session(self, alive)
             self.stocks_pre = float(self.H.grain[alive].sum() + self.Lr.grain.sum())
             self._harvest(alive)
@@ -483,7 +497,10 @@ class Model:
                 inst.settle_obligations(self, alive)
         if q == Q4:
             self._sow(alive)
+        self.sessions_left = SESSIONS_LEFT[q]
         mkt.goods_session(self, alive)
+        if self.cfg.credit:
+            credit.session(self, alive)
         if q == Q3:
             self.pg_post = self.pg
         self._consume(alive)
@@ -749,7 +766,7 @@ class Model:
             self.Lr.grain -= lsp
             self.flow["lord_use"] += le.sum()
             self.flow["spoiled"] += lsp.sum()
-            lcu = np.minimum(self.Lr.cloth, mkt.lord_cloth_want(self) / Q)
+            lcu = self.Lr.cloth.copy() if self.cfg.lord_spend else np.minimum(self.Lr.cloth, mkt.lord_cloth_want(self) / Q)
             self.Lr.cloth -= lcu
             self.flow["cloth_used"] += lcu.sum()
 
@@ -764,6 +781,8 @@ class Model:
         H.hungry_years[alive] = np.where(H.cover[alive] < p.theta_h, H.hungry_years[alive] + 1, 0)
         self._soil()
         self._herd(alive)
+        if self.cfg.credit:
+            credit.annual(self, alive)
         self._demography(alive)
         if self.lords_on:
             inst.annual(self)
