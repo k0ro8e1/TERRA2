@@ -94,7 +94,9 @@ otherwise be lost. Add grain loans.
   - Matching is pooled and pro rata.
   - At Michaelmas: interest, then repayment from grain above next year's seed, then `default_rate` written
     off. Unpaid debt rolls over.
-  - New ev parameter `loan_interest`: 0.10 (range 0–0.25, grade C, no source found).
+  - New ev parameter `loan_interest`: 0.33 (range 0.10–0.50, grade C). Revised 2026-11-30 from 0.10 after the
+    user supplied an analogue: the standard grain-loan rate of about 33% a year in Mesopotamia, c. 2500 BCE
+    (historycollection.com, a secondary source with no primary citation). The bounds are argued.
 - **Not included:** debt-driven land sales, peasant demand above their cloth want, slack-season service
   employment, and alms. Large peasant holders still hoard and spoil what they cannot lend.
 

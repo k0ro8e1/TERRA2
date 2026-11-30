@@ -888,12 +888,18 @@ class Model:
         fam = p.famine_slope * np.maximum(0.0, 1.0 - H.cover[alive])
         plague = self._plague_draw()
         self.plague_m = plague
+        # diagnostic: deaths attributed to causes in proportion to their hazards
+        self.dstats = dict(births=float(b.sum()), infant=float(inf_d.sum()), base=0.0, famine=0.0, plague=0.0)
 
         def kill(arr, base):
             pr = 1.0 - (1.0 - base) * (1.0 - fam) * (1.0 - plague)
             k = rng.binomial(arr[alive], np.clip(pr, 0.0, 1.0))
             arr[alive] -= k
             np.add.at(dc, cat, k)
+            tot = np.maximum(base + fam + plague, EPS)
+            self.dstats["base"] += float((k * base / tot).sum())
+            self.dstats["famine"] += float((k * fam / tot).sum())
+            self.dstats["plague"] += float((k * plague / tot).sum())
             return k
 
         kill(H.children, m_child)

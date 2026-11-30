@@ -374,7 +374,7 @@ _EV = [
     ("theta_a", "B6", 1.0, 0.5, 2.0, "years of dues", "C", "SRC-D §4: Delamer 1688"),
     ("arrears_normal", "A3b", 0.06, 0.03, 0.10, "share of dues", "C", "SRC-D §4"),
     ("default_rate", "A3b", 0.02, 0.005, 0.05, "write-off share", "C", "SRC-D §4"),
-    ("loan_interest", "A3b", 0.10, 0.0, 0.25, "per yr", "C", "D-3: NOT FOUND; argued, medieval grain loans often hid interest in the price"),
+    ("loan_interest", "A3b", 0.33, 0.10, 0.50, "per yr", "C", "analogue: ≈33%/yr standard rate on grain loans, Mesopotamia c. 2500 BCE (historycollection.com, secondary, no primary cited); bounds argued"),
     ("status_weight_customary", "I22", 0.5, 0.3, 0.7, "", "C", "spec convention; no source"),
     ("c_court", "I22", 0.25, 0.05, 0.6, "prob.", "C", "SRC-D §7: qualitative only"),
     # leases (SRC-D §5)

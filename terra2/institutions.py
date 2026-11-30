@@ -205,6 +205,7 @@ def formation(m, alive):
     kn = rng.binomial(k, np.where(ht > 0, hn / np.maximum(ht, EPS), 0.0))
     kw = rng.binomial(k - kn, np.where(hw + hc > 0, hw / np.maximum(hw + hc, EPS), 0.0))
     kc = k - kn - kw
+    m.form_stats = (float(kn.sum()), float(kw.sum()), float(kc.sum()))
     H.cands[alive] -= k
     H.celibs[alive] += kc
     new_ids = []
