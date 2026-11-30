@@ -255,7 +255,8 @@ def migration(m):
     H, P, p, rng = m.H, m.P, m.p, m.rng["demography"]
     live = np.flatnonzero(H.alive[: H.n])
     mig = m.__dict__.setdefault("migr", {})
-    if m.held_area.size >= H.n:
+    mode = m.cfg.migration_mode
+    if mode in ("both", "out") and m.held_area.size >= H.n:
         cand = live[(m.held_area[live] <= 0) & (H.cover[live] < p.theta_h)]
         go = cand[rng.random(cand.size) < p.emig_rate]
         if go.size:
@@ -270,7 +271,7 @@ def migration(m):
             H.alive[go] = False
             claims_writeoff(m, go) if m.lords_on else None
     vac = int(((P.status == ST_VACANT) & (P.use != USE_WASTE)).sum())
-    k = int(rng.poisson(p.immig_rate * vac)) if vac else 0
+    k = int(rng.poisson(p.immig_rate * vac)) if (vac and mode in ("both", "in")) else 0
     if k:
         ids = H.add(k)
         H.adults[ids] = 2

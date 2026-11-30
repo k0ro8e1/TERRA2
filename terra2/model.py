@@ -57,6 +57,7 @@ class Config:
     ua_scale: float = 1.0          # UA-rescaling invariance check
     trade_valve: bool = False      # island-valves: outside grain/cloth market at t0 terms less transport
     migration_valve: bool = False  # island-valves: emigration of hungry landless, immigration to vacancies
+    migration_mode: str = "both"   # island-split: "both", "out" (emigration only), "in" (immigration only)
     record_hh: bool = False
     burn_in: bool = True
 
