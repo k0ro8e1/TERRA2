@@ -709,7 +709,8 @@ class Model:
         # audit-fixes (#11): byemp_days is Clark's observed household by-employment (two adult workers), applied
         # per worker; a household short of food works its whole slack capacity (work rises with unmet need)
         # D-10: herding takes slack-season days in proportion to the flock
-        free = np.maximum(cap - thresh - H.sheep[alive] * p.herd_days_sheep, 0.0)
+        free = np.maximum(cap - thresh - H.sheep[alive] * p.herd_days_sheep - self.A_pas[alive] * p.dairy_days_acre,
+                          0.0)                                   # D-17: dairy work too
         needy = H.grain[alive] < mkt.food_target(self, alive)
         cap_after = np.where(needy, free, np.minimum(free, p.byemp_days * self._workers(alive) / 2))
         # lords' wool is worked by hired slack labour first, at the slack wage
@@ -722,7 +723,9 @@ class Model:
         _, hired_l, supplied = mkt.labour_session(self, alive, np.zeros(alive.size), wool_days + serv_days,
                                                   cap_after, q)
         wool_hired = np.minimum(hired_l, wool_days)
-        self.Lr.outlay = np.maximum(self.Lr.outlay - (hired_l - wool_hired) * w_s, 0.0)
+        # what could not be hired lapses: there were not the hands to spend it on (D-17), so the grain returns
+        # to the lord's spendable surplus instead of sitting in reserve
+        self.Lr.outlay[:] = 0.0
         lmade = wool_hired / lab_w
         self.Lr.wool = np.maximum(self.Lr.wool - lmade * p.wool_per_cloth, 0.0)
         self.Lr.cloth += lmade
@@ -939,6 +942,10 @@ class Model:
         H.grain[alive] += meat
         self.flow["culled"] += meat.sum()
         H.wool[alive] += H.sheep[alive] * p.wool_per_sheep
+        # D-17: dairy produce from pasture (milk, butter, cheese), eaten as food
+        dairy = p.dairy_bu_acre * self.A_pas[alive]
+        H.grain[alive] += dairy
+        self.flow["dairy"] = self.flow.get("dairy", 0.0) + float(dairy.sum())
         if self.lords_on:
             dtgt = self.D_ara * p.oxen_per_team / p.acres_per_team
             stgt = np.maximum(self.D_pas - dtgt * p.pasture_per_ox, 0.0) * p.sheep_per_acre
@@ -954,6 +961,9 @@ class Model:
             self.Lr.grain += lmeat
             self.flow["culled"] += lmeat.sum()
             self.Lr.wool += self.Lr.sheep * p.wool_per_sheep
+            ld = p.dairy_bu_acre * self.D_pas
+            self.Lr.grain += ld
+            self.flow["dairy"] = self.flow.get("dairy", 0.0) + float(ld.sum())
             lf = self.Lr.oxen * p.horse_share * p.oats_per_horse / p.horse_ox_equiv
             lp = np.minimum(self.Lr.grain, lf)
             self.Lr.grain -= lp
@@ -1078,7 +1088,7 @@ class Model:
     def _check_ledgers(self, closing_pop):
         f = self.flow
         L1 = self.L.physical
-        L1.move("grain", "env", "economy", f["harvest"] + f["culled"] + f["grain_in"])
+        L1.move("grain", "env", "economy", f["harvest"] + f["culled"] + f["grain_in"] + f.get("dairy", 0.0))
         L1.move("grain", "economy", "env", f["seed"] + f["consumed"] + f["spoiled"] + f["fodder"]
                 + f["lord_use"] + f["escheat"] + f["grain_out"] + f["tax"] + f["ale"])
         L1.move("cloth", "env", "economy", f["cloth_made"] + f["cloth_in"])

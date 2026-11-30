@@ -26,7 +26,8 @@ def expected_plot_crop(m, plots):
     seed = p.seed_per_acre * crop_share * P.area[plots]
     # pasture plots: valued by the sheep they carry (wool sold as cloth input) at the cloth price
     wool_v = np.where(P.use[plots] == USE_ARABLE, 0.0,
-                      P.area[plots] * p.sheep_per_acre * p.wool_per_sheep / p.wool_per_cloth * m.pc / m.pg)
+                      P.area[plots] * (p.sheep_per_acre * p.wool_per_sheep / p.wool_per_cloth * m.pc / m.pg
+                                       + p.dairy_bu_acre))                       # D-17: and dairy
     return np.maximum(y - seed, 0.0) + wool_v
 
 
@@ -34,7 +35,7 @@ def plot_labour(m, plots):
     """Days a plot needs a year: cultivation for arable, herding for pasture (D-10)."""
     p, P = m.p, m.P
     crop_share = np.where(P.use[plots] == USE_ARABLE, 1.0 - p.fallow_share, 0.0)
-    herd = np.where(P.use[plots] == USE_ARABLE, 0.0, p.sheep_per_acre * p.herd_days_sheep)
+    herd = np.where(P.use[plots] == USE_ARABLE, 0.0, p.sheep_per_acre * p.herd_days_sheep + p.dairy_days_acre)
     return (p.total_days_acre * crop_share + herd) * P.area[plots]
 
 

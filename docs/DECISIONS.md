@@ -326,3 +326,20 @@ The region trades with a world whose prices are exogenous; the region is a price
 - **Effect.** Imports are 6–9% of the harvest.
 - **Test.** N10 now also runs with `open_economy=False`. World trade buffers a harvest failure through imports
   and hides the herd channel the test isolates. This failure was present in the D-15 commit and is fixed here.
+
+## D-17 Dairy, plus two spoilage fixes (branch `dairy`; pre-decision state is `lord-goods`)
+- **Dairy.** Each acre of pasture yields `dairy_bu_acre` (1.5 grain-equivalent bu a year, C: a cow of about
+  100–150 gallons on about 2 acres) and needs `dairy_days_acre` (4 days, C) of mostly women's work. Dairy work is
+  charged against slack capacity, in plot labour and bids, and in the female-servant demand.
+  - Dairy is food; a new ledger inflow, `dairy`.
+  - It enters pasture's value in conversion decisions.
+- **Lapsing outlays.** Lords' service outlays that cannot be hired in the slack session now lapse, instead of
+  sitting in reserve.
+- **Surplus into composite.** Under the open economy, households turn grain above their reserve into composite,
+  spread over the sessions left. The composite keeps; grain spoils. What the region cannot absorb clears abroad.
+- **Effect (centre seeds 0 and 2).**
+  - Spoilage is about 9% of the harvest. That is roughly the 8% annual loss on about a year's reserve, which looks
+    about right.
+  - Grain exports are 18–34% of the harvest. Dairy is 6–8% of the harvest just after the plague.
+- **Still wrong.** Before the plague almost all convertible land is ploughed (arable ≈ 0.96–1.0). Dairy did not
+  change that; common grazing and hay meadow, which individuals cannot plough, are missing.

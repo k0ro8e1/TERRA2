@@ -35,7 +35,8 @@ def _values(m, plots, own):
     sheep = p.sheep_per_acre * P.area[plots]
     wool = sheep * p.wool_per_sheep / p.wool_per_cloth * m.pc / max(m.pg, EPS)
     mutton = sheep * p.herd_growth_sheep * p.sheep_food_bu          # the flock's natural increase, eaten
-    v_pa = wool + mutton - sheep * p.herd_days_sheep * cost_day
+    dairy = p.dairy_bu_acre * P.area[plots]                          # D-17
+    v_pa = wool + mutton + dairy - (sheep * p.herd_days_sheep + p.dairy_days_acre * P.area[plots]) * cost_day
     # an arable acre needs draught oxen, and oxen need pasture: charge arable for the pasture it ties up
     k = p.oxen_per_team / p.acres_per_team * p.pasture_per_ox * crop_share
     v_ar = v_ar - k * v_pa

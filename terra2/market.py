@@ -214,7 +214,12 @@ def goods_session(m, alive):
     surplus = np.maximum(H.grain[alive] - res, 0.0)
     want = cloth_want(m, alive)
     cw = np.maximum(want - H.cloth[alive], 0.0)
-    og_h = np.minimum(surplus * pg, cw * pc)                              # value of grain offered
+    # value of grain offered: the composite want at once; under the open economy the rest of the surplus too,
+    # spread over the sessions left (D-17: grain above the reserve only spoils, the composite keeps, so surplus
+    # is turned into composite; what the region cannot absorb clears abroad)
+    og_h = np.minimum(surplus * pg, cw * pc)
+    if m.cfg.open_economy:
+        og_h = np.maximum(og_h, surplus * pg / max(getattr(m, "sessions_left", 1), 1))
     short = np.maximum(food_target(m, alive) - H.grain[alive], 0.0)
     cloth = np.maximum(H.cloth[alive], 0.0)
     # composite above the want has only exchange value, so it is offered at any price (supply rises with pc);

@@ -35,7 +35,7 @@ def hire(m, alive):
     board = p.basket_grain
     held = m.held_area[alive]
     need = np.where(held > 0, m.hired_in[alive] / peak_cap, 0.0)
-    herd = m.A_pas[alive] * p.sheep_per_acre * p.herd_days_sheep
+    herd = m.A_pas[alive] * (p.sheep_per_acre * p.herd_days_sheep + p.dairy_days_acre)
     ara = m.A_ara[alive] * (1.0 - p.fallow_share) * p.total_days_acre
     f_share = np.where(herd + ara > 0, herd / np.maximum(herd + ara, EPS), 0.0)
     # supply: a household sends out as many young people as its own work does not need (spare days last year,
