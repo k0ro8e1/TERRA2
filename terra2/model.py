@@ -431,7 +431,7 @@ class Model:
                    "flights", "bindings", "withholds", "conversions", "exits", "leases_comp", "sown_area",
                    "missed", "labour_used_share", "byemp_days", "celibacy", "hh_size", "harvest", "stocks_pre",
                    "pg_post", "mkt_land_nd", "wage_share_nd", "dues_real_acre", "binding_serf", "wage_income_landless", "yield_seed",
-                   "marr_age", "niche_avail", "celib_share", "wage_basket", "tithe_share", "tax_share")
+                   "marr_age", "niche_avail", "celib_share", "wage_basket", "tithe_share", "tax_share", "ale_pc")
 
     def run(self, years=None):
         years = years or self.cfg.years
@@ -482,7 +482,7 @@ class Model:
         self.dmissed = {k: np.zeros(max(self.n_lords, 1)) for k in "wsh"}
         self.flow = dict(harvest=0.0, seed=0.0, consumed=0.0, spoiled=0.0, fodder=0.0, lord_use=0.0,
                          culled=0.0, cloth_made=0.0, cloth_used=0.0, escheat=0.0, grain_in=0.0, grain_out=0.0,
-                         cloth_in=0.0, cloth_out=0.0, tax=0.0)
+                         cloth_in=0.0, cloth_out=0.0, tax=0.0, ale=0.0)
         for q in QUARTER_ORDER:
             self.quarter = q
             self._quarter(q)
@@ -787,6 +787,18 @@ class Model:
 
         H.cloth[alive] -= use
         self.flow["cloth_used"] += use.sum()
+        # D-11: drink and fattening out of grain above the food target, as income allows
+        tgt = mkt.food_target(self, alive)
+        ale = np.minimum(mkt.ale_want(self, alive) / Q, np.maximum(H.grain[alive] - tgt, 0.0))
+        H.grain[alive] -= ale
+        self.flow["ale"] += ale.sum()
+        left = np.maximum(mkt.discretionary(self, alive) - mkt.ale_want(self, alive), 0.0) / Q
+        room = np.maximum(H.grain[alive] - mkt.reserve(self, alive), 0.0)
+        feed = np.minimum(np.minimum(room, left), p.fatten_bu * H.oxen[alive] / Q)
+        meat = feed * p.feed_conv
+        H.grain[alive] += meat - feed
+        self.flow["fodder"] += feed.sum()
+        self.flow["culled"] += meat.sum()
         sp = H.grain[alive] * p.spoilage / Q
         H.grain[alive] -= sp
         self.flow["spoiled"] += sp.sum()
@@ -1031,7 +1043,7 @@ class Model:
         L1 = self.L.physical
         L1.move("grain", "env", "economy", f["harvest"] + f["culled"] + f["grain_in"])
         L1.move("grain", "economy", "env", f["seed"] + f["consumed"] + f["spoiled"] + f["fodder"]
-                + f["lord_use"] + f["escheat"] + f["grain_out"] + f["tax"])
+                + f["lord_use"] + f["escheat"] + f["grain_out"] + f["tax"] + f["ale"])
         L1.move("cloth", "env", "economy", f["cloth_made"] + f["cloth_in"])
         L1.move("cloth", "economy", "env", f["cloth_used"] + f.get("cloth_escheat", 0.0) + f["cloth_out"])
         # grain identity: culled animals enter as food and are eaten in the same step
@@ -1081,6 +1093,7 @@ class Model:
         hv = max(float(self.flow["harvest"]), EPS)
         r["tithe_share"].append(float(getattr(self, "flow_tithe", 0.0)) / hv)
         r["tax_share"].append(float(self.flow.get("tax", 0.0)) / hv)
+        r["ale_pc"].append(float(self.flow["ale"]) / max(r["pop"][-1], 1.0))
         r["rent_acre"].append(rent_acre)
         r["rent_wage"].append(rent_acre / max(self.wage, EPS) if rent_acre > 0 else np.nan)
         r["output_pc"].append(out / max(pop, 1.0))

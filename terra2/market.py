@@ -158,12 +158,26 @@ def _outside(m, alive, og_h, oc_h, og_l, oc_l):
     f["cloth_out"] += cloth_out_h.sum() + cloth_out_l.sum()
 
 
+def discretionary(m, alive):
+    """Income left after the basket and the composite's budget share (grain a year)."""
+    p, H = m.p, m.H
+    return np.maximum(H.yinc[alive] * (1.0 - p.second_good_share) - p.basket_grain * m._ae(alive), 0.0)
+
+
+def ale_want(m, alive):
+    """D-11: grain a household wants for ale in a year. Food satiates at the basket; drink takes the income left
+    after the basket and the composite, up to ale_max per adult equivalent."""
+    return np.minimum(m.p.ale_max * m._ae(alive), discretionary(m, alive))
+
+
 def reserve(m, alive):
-    """Grain held back before selling: basket reserve by rule set, next year's seed, obligations due."""
+    """Grain held back before selling: basket reserve by rule set, next year's seed, obligations due, and the
+    year's ale (D-11)."""
     H, p = m.H, m.p
     yrs = np.where(H.rule[alive] == RULE_COMP, p.reserve_competitive, p.reserve_subsistence)
     need = p.basket_grain * m._ae(alive) * yrs
-    return need + m.seed_need[alive] + H.owed_rent[alive] + H.owed_ua[alive] / max(m.pg * m.P_level, EPS)
+    return need + m.seed_need[alive] + H.owed_rent[alive] + H.owed_ua[alive] / max(m.pg * m.P_level, EPS) \
+        + ale_want(m, alive)
 
 
 def lord_reserve(m):

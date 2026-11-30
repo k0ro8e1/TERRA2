@@ -230,3 +230,15 @@ Tests:
   plough. `sheep_per_acre` is C (not found).
 - **Test.** The N3 soil test runs with land use frozen (`land_use_live=False`). Conversion moves low-N plots out of
   arable and would confound the arable N mean.
+
+## D-11 Ale and fattening demand (branch `ale-fodder`; pre-decision state is `pastoral`)
+- **Ale.** Food satiates at the basket. Drink takes income left after the basket and the composite's budget
+  share, up to `ale_max` = 11.5 bu malt per adult equivalent a year (C). That figure is about 3 pints a head a
+  day, the later-14th-century level, using 1 quarter of malt = 95.3 gallons.
+  - Ale is drunk out of grain above the food target, and the year's ale want is added to the reserve held back
+    from sale.
+  - New ledger outflow: `ale`.
+- **Fattening.** Discretionary income left after ale can feed grain to cattle, up to `fatten_bu` (2 bu per beast a
+  year, C), out of grain above the reserve. A share `feed_conv` (0.15, C) returns as food.
+- **Effect (centre seeds 0 and 2).** Ale per head is 2.3–2.9 bu before the plague and 4.7–5.7 after, so it
+  doubles (the diet shift). The basket real wage rises ×2.3–2.7 after the plague.
