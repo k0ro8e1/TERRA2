@@ -48,9 +48,11 @@ def test_N4_idle_time(base):
 
 def test_N3_continuous_cropping_lowers_soil_and_manure_restores():
     """N3 [U]: continuous cropping lowers soil N and yield; manure restores (E1a)."""
-    rot = run(years=80, seed=3, plague=False).series()
-    cont = run(years=80, seed=3, plague=False, overrides={"fallow_share": 0.01}).series()
-    noman = run(years=80, seed=3, plague=False, overrides={"manure_N_ox": 0.0, "manure_N_sheep": 0.0}).series()
+    # land use frozen (D-10): conversion moves low-N plots out of arable and would confound the arable N mean
+    kw = dict(years=80, seed=3, plague=False, land_use_live=False)
+    rot = run(**kw).series()
+    cont = run(overrides={"fallow_share": 0.01}, **kw).series()
+    noman = run(overrides={"manure_N_ox": 0.0, "manure_N_sheep": 0.0}, **kw).series()
     assert cont["N_mean"][-20:].mean() < rot["N_mean"][-20:].mean()
     assert noman["N_mean"][-20:].mean() < rot["N_mean"][-20:].mean()
 

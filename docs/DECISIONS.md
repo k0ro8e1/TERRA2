@@ -211,3 +211,22 @@ Tests:
 - **Size (centre seed 0, 200 years).** The tithe takes 9.7% of the gross harvest. Tax takes 1.1% on average and
   2.6% in levy years.
 - **New records:** `tithe_share`, `tax_share`.
+
+## D-10 Arable-to-pasture conversion (branch `pastoral`; pre-decision state is `taxation`)
+- **Rule.** Each year a plot worked in severalty converts when its value in the other use clears a hurdle
+  (`conv_hurdle` 0.25 of value, C). Plots in severalty are free, leased, demesne or enclosed. Customary and serf
+  strips in the open field cannot be converted by one tenant.
+  - Arable value: net crop less cultivation labour, charged for the draught-ox pasture it ties up.
+  - Pasture value: wool at the composite price plus mutton (the flock's natural increase), less herding labour.
+  - Labour is costed at the wage (lords) or the wage × employment rate (households).
+- **Herding labour.** `herd_days_sheep` is 1 day per sheep a year (C). It is now charged in plot labour, bids and
+  slack-season capacity, so pasture is no longer labour-free.
+- **Effect (centre seeds 0 and 2).**
+  - The basket real wage rises ×2.2–2.9 after the plague, against ×5–9 before.
+  - The arable share of farmland falls from ≈1.0 to 0.5–0.7 in the 30 years after the pandemic, then returns as
+    population recovers.
+- **Caveat.** Before the plague, almost all convertible pasture is ploughed: the arable share is ≈0.99, against
+  Broadberry's 0.55 for England. Pasture is undervalued: no dairy, hay meadow, commons, or land too poor or wet to
+  plough. `sheep_per_acre` is C (not found).
+- **Test.** The N3 soil test runs with land use frozen (`land_use_live=False`). Conversion moves low-N plots out of
+  arable and would confound the arable N mean.

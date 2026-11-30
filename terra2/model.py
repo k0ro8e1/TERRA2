@@ -26,6 +26,7 @@ from . import market as mkt
 from . import credit
 from . import church
 from . import taxation
+from . import land_use
 
 EPS = CONST["eps"]
 Q = CONST["quarters"]
@@ -67,6 +68,7 @@ class Config:
     refill_uncap: bool = False     # refill-fix: niche availability above 1 raises the marriage hazard
     lord_spend: bool = True        # D-3: lords spend grain above their reserve on the composite
     credit: bool = True            # D-3: grain loans
+    land_use_live: bool = True     # D-10: arable/pasture conversion
     refill_bid: bool = False       # refill-fix: forming couples bid for vacant plots in the leasing arms
     record_hh: bool = False
     burn_in: bool = True
@@ -692,7 +694,8 @@ class Model:
             thresh = thresh + self._rest_days(self.A_win[alive] + self.A_spr[alive]) / Q
         # audit-fixes (#11): byemp_days is Clark's observed household by-employment (two adult workers), applied
         # per worker; a household short of food works its whole slack capacity (work rises with unmet need)
-        free = np.maximum(cap - thresh, 0.0)
+        # D-10: herding takes slack-season days in proportion to the flock
+        free = np.maximum(cap - thresh - H.sheep[alive] * p.herd_days_sheep, 0.0)
         needy = H.grain[alive] < mkt.food_target(self, alive)
         cap_after = np.where(needy, free, np.minimum(free, p.byemp_days * self._workers(alive) / 2))
         # lords' wool is worked by hired slack labour first, at the slack wage
@@ -817,6 +820,8 @@ class Model:
                                   self.consumed[alive] / np.maximum(self.need_year[alive], EPS), 1.0)
         H.hungry_years[alive] = np.where(H.cover[alive] < p.theta_h, H.hungry_years[alive] + 1, 0)
         self._soil()
+        if self.cfg.land_use_live:
+            land_use.convert(self)
         self._herd(alive)
         taxation.annual(self, alive)
         if self.cfg.credit:

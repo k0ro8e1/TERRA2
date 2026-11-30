@@ -31,9 +31,11 @@ def expected_plot_crop(m, plots):
 
 
 def plot_labour(m, plots):
+    """Days a plot needs a year: cultivation for arable, herding for pasture (D-10)."""
     p, P = m.p, m.P
     crop_share = np.where(P.use[plots] == USE_ARABLE, 1.0 - p.fallow_share, 0.0)
-    return p.total_days_acre * crop_share * P.area[plots]
+    herd = np.where(P.use[plots] == USE_ARABLE, 0.0, p.sheep_per_acre * p.herd_days_sheep)
+    return (p.total_days_acre * crop_share + herd) * P.area[plots]
 
 
 def bidder_pool(m):

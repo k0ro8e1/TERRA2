@@ -384,6 +384,8 @@ _EV = [
     ("tax_exempt", "I7", 0.5, 0.25, 1.0, "yr of basket", "C", "moveables below an exemption were not taxed; level argued"),
     ("clerical_tenth", "I7", 0.10, 0.05, 0.10, "share of income", "C", "clergy granted tenths in convocation in subsidy years; argued"),
     ("poll_days", "I7", 1.0, 0.75, 1.5, "day wages per head", "C", "1377 poll tax 4d. per head aged 14+, about a day's wage after the plague; 1380-81 12d."),
+    ("herd_days_sheep", "T1", 1.0, 0.5, 2.0, "days/sheep/yr", "C", "one shepherd to a flock of a few hundred sheep (argued)"),
+    ("conv_hurdle", "T1", 0.25, 0.1, 0.5, "share of value", "C", "output lost while grass establishes or ley is broken (argued)"),
     ("risk_free_rate", "A3b", 0.10, 0.05, 0.15, "per yr", "C", "Nicolussi-Köhler (Tirol 1287-1471) WP: risk-free loans assumed ≈10%, trade loans 20-28% (fn 39: Clark 1988, 2005; Bell/Brooks/Moore 2009); bounds argued"),
     ("marr_age_ready", "D1", 20.0, 19.0, 22.0, "yr (female)", "B", "age at marriage where land is abundant: colonial America ≈20 vs England 25-26 (Haines 1996; Wells 1992)"),
     ("status_weight_customary", "I22", 0.5, 0.3, 0.7, "", "C", "spec convention; no source"),
