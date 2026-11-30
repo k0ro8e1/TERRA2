@@ -29,6 +29,7 @@ from . import taxation
 from . import land_use
 from . import service
 from . import town
+from . import external
 
 EPS = CONST["eps"]
 Q = CONST["quarters"]
@@ -65,6 +66,7 @@ class Config:
     overrides: dict = field(default_factory=dict)
     ua_scale: float = 1.0          # UA-rescaling invariance check
     trade_valve: bool = False      # island-valves: outside grain/cloth market at t0 terms less transport
+    open_economy: bool = True      # D-14: exogenous world market (supersedes trade_valve)
     migration_valve: bool = False  # island-valves: emigration of hungry landless, immigration to vacancies
     migration_mode: str = "both"   # island-split: "both", "out" (emigration only), "in" (immigration only)
     refill_uncap: bool = False     # refill-fix: niche availability above 1 raises the marriage hazard
@@ -246,6 +248,7 @@ class Model:
         self.w0 = p.basket_grain * family_ae / self.work_days_year
         self.pg, self.pc = 1.0, p.second_good_labour * self.w0
         self.pc0 = self.pc
+        external.init_world(self)
         self.wg_weight = 1.0 - p.second_good_share
         self.wc_weight = p.second_good_share / self.pc
         self.wage = self.w0
@@ -847,6 +850,9 @@ class Model:
             land_use.convert(self)
         self._herd(alive)
         taxation.annual(self, alive)
+        if self.cfg.open_economy:
+            external.sell_wool(self, alive)
+            external.annual(self)
         if self.cfg.credit:
             credit.annual(self, alive)
         service.hire(self, alive)

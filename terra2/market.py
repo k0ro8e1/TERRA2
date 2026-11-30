@@ -143,7 +143,7 @@ def _outside(m, alive, og_h, oc_h, og_l, oc_l):
     for cloth. Value offers are at internal prices and converted to quantities first."""
     H, p = m.H, m.p
     k = (1.0 - p.trade_cost) / (1.0 + p.trade_cost)
-    pg, pc, pcw = m.pg, m.pc, m.pc0
+    pg, pc, pcw = m.pg, m.pc, getattr(m, "pc_world", m.pc0)
     cloth_out_h, cloth_out_l = oc_h / pc, oc_l / pc
     grain_out_h, grain_out_l = og_h / pg, og_l / pg
     gi_h, gi_l = cloth_out_h * pcw * k, cloth_out_l * pcw * k
@@ -219,7 +219,12 @@ def goods_session(m, alive):
     cloth = np.maximum(H.cloth[alive], 0.0)
     # composite above the want has only exchange value, so it is offered at any price (supply rises with pc);
     # a household short of food offers composite within its want too, as far as the shortfall
-    oc_h = np.maximum(np.maximum(cloth - want, 0.0) * pc, np.minimum(cloth * pc, short * pg))
+    # D-14: with the world market bounding prices, a household offers composite for grain only as far as it
+    # wants grain: all of it if short of food (food first), else composite above its want up to its reserve
+    # shortfall. Grain beyond the reserve only spoils, so no one buys it; unsold composite is kept (it does not
+    # spoil) and unmatched offers clear abroad.
+    oc_h = np.where(short > 0, np.minimum(cloth * pc, short * pg),
+                    np.minimum(np.maximum(cloth - want, 0.0) * pc, np.maximum(res - H.grain[alive], 0.0) * pg))
     if m.lords_on and m.cfg.lord_spend:
         # D-3: lords' income is rent, not their own produce; stored grain only spoils, so grain above the
         # reserve is spent on the composite, spread evenly over the sessions left before the next harvest.
@@ -249,7 +254,7 @@ def goods_session(m, alive):
     if town is not None:
         _town.settle(m, og_t, oc_t, fg, fc)
     m.L.coupling.record(T / pg, pg * m.P_level, T * m.P_level)
-    if m.cfg.trade_valve:
+    if m.cfg.trade_valve or m.cfg.open_economy:
         _outside(m, alive, og_h * (1.0 - fg), oc_h * (1.0 - fc), og_l * (1.0 - fg), oc_l * (1.0 - fc))
     # excess demand for grain = cloth offered for grain − grain offered for cloth (in grain units)
     Sg, Dg = OG / pg, OC / pg
@@ -260,3 +265,6 @@ def goods_session(m, alive):
         npc = _adjust(m, pc, Dc - Sc, Sc, "_Sbar_c")
         idx = m.wg_weight * npg + m.wc_weight * npc
         m.pg, m.pc = npg / idx, npc / idx
+        if m.cfg.open_economy:
+            from . import external
+            external.clamp_prices(m)

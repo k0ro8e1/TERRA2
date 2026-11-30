@@ -286,3 +286,26 @@ Tests:
 - **Quick check (centre seed 0).**
   - The town's share runs 0.21 → 0.33 → 0.25 before the plague and 0.15–0.18 after; ledgers close.
   - The pre-plague marriage age falls to 25–26, on Levine's target, as migration drains surplus young people.
+
+## D-14 The external market: an open system (branch `open-economy`; pre-decision state is `towns-migration`)
+The region trades with a world whose prices are exogenous; the region is a price-taker.
+- **World prices.** The world composite price starts at its t = 0 internal relative price and follows a log
+  AR(1): `world_sd` 0.05, `world_rho` 0.9 (both C). The wool price is `wool_value_share` (0.35, C) of a composite
+  unit's value per kg of wool in it.
+- **Trade.** Unmatched goods-market offers clear abroad at world terms less `trade_cost` (0.25) on each side. The
+  internal relative price stays inside the arbitrage band. This supersedes `trade_valve`.
+- **Wool.** A household sells the wool it cannot work itself next year; lords sell theirs; what the town does not
+  buy (D-15) is exported.
+- **Composite sold only as grain is wanted.** Composite is offered for grain only as far as the seller wants
+  grain: food first, then up to its reserve. Grain beyond that only spoils. The runaway that ruled this out under
+  D-6 cannot happen now, because world prices bound internal prices.
+  - The town likewise sells composite up to a year's food and ale (the town now drinks by the household rule).
+  - Town income per worker is composite **sold** plus composite used at home, not output.
+- **Rejected on the way.**
+  1. Town income measured as output led the town to hoard 165k bu of grain (bought with unsold cloth), all
+     spoiling.
+  2. Without town ale demand, the town shrank to about 1% of the population.
+- **Effect (centre seeds 0 and 2).**
+  - Spoilage falls from 22–33% of the harvest to 7–10% (18% just after the plague).
+  - Grain exports are 12–22% of the harvest.
+  - The town is 10% of the population before and just after the plague, 2–5% later.

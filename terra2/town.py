@@ -50,12 +50,20 @@ def _ae(m):
     return m.T.pop * float(m._ae(live).sum()) / max(float(H.persons()[live].sum()), 1.0)
 
 
+def ale_want(m):
+    """D-14: the town's year of ale, by the household rule (D-11): income left after the basket and the
+    composite share, up to ale_max per adult equivalent. Income: last year's composite sold plus used."""
+    p, T = m.p, m.T
+    y = getattr(T, "y_u", 0.0) * _workers(m)
+    disc = max(y * (1.0 - p.second_good_share) - p.basket_grain * _ae(m), 0.0)
+    return min(p.ale_max * _ae(m), disc)
+
+
 def produce(m):
     """A quarter's craft output."""
     p, T = m.p, m.T
     made = _workers(m) * p.town_days / Q / p.second_good_labour * p.urban_prod
     T.cloth += made
-    T.made_val += made * m.pc / max(m.pg, EPS)
     m.flow["cloth_made"] += made
 
 
@@ -64,11 +72,14 @@ def offers(m):
     p, T = m.p, m.T
     left = max(getattr(m, "sessions_left", 1) - 1, 0)
     need = p.basket_grain * _ae(m) * left / Q
+    reserve = p.basket_grain * _ae(m) * p.reserve_subsistence + ale_want(m)   # D-14: a year's food and ale
     s = p.second_good_share
     want = s / (1.0 - s) * p.basket_grain * _ae(m) * m.pg / m.pc
     short = max(need - T.grain, 0.0)
-    oc = max(max(T.cloth - want, 0.0) * m.pc, min(max(T.cloth, 0.0) * m.pc, short * m.pg))
-    og = min(max(T.grain - need, 0.0) * m.pg, max(want - T.cloth, 0.0) * m.pc)
+    # composite is sold for grain only as far as grain is wanted: food first, then up to the reserve
+    oc = min(max(T.cloth, 0.0) * m.pc, short * m.pg) if short > 0 else \
+        min(max(T.cloth - want, 0.0) * m.pc, max(reserve - T.grain, 0.0) * m.pg)
+    og = min(max(T.grain - reserve, 0.0) * m.pg, max(want - T.cloth, 0.0) * m.pc)
     return og, oc
 
 
@@ -76,6 +87,7 @@ def settle(m, og, oc, fg, fc):
     T = m.T
     T.grain += (-og * fg + oc * fc) / m.pg
     T.cloth += (og * fg - oc * fc) / m.pc
+    T.sold_val = getattr(T, "sold_val", 0.0) + oc * fc / m.pg          # D-14: income is what is sold
 
 
 def consume(m):
@@ -86,6 +98,9 @@ def consume(m):
     T.eaten = getattr(T, "eaten", 0.0) + eat
     T.need = getattr(T, "need", 0.0) + need
     m.flow["consumed"] += eat
+    ale = min(ale_want(m) / Q, max(T.grain - need, 0.0))
+    T.grain -= ale
+    m.flow["ale"] += ale
     s = p.second_good_share
     use = min(max(T.cloth, 0.0), s / (1.0 - s) * p.basket_grain * _ae(m) * m.pg / m.pc / Q)
     T.cloth -= use
@@ -119,8 +134,12 @@ def migrate(m, alive):
     from .state import POP_CATEGORIES, CAT_LANDLESS
     p, T, H, rng = m.p, m.T, m.H, m.rng["demography"]
     wt = max(_workers(m), EPS)
-    T.y_u = T.made_val / wt                                   # town output per worker last year, in grain
-    T.made_val = 0.0
+    # town income per worker last year, in grain: composite sold plus composite used at home (D-14: unsold
+    # output is not income, so a glut does not draw migrants)
+    s = p.second_good_share
+    own_use = s / (1.0 - s) * p.basket_grain * _ae(m)
+    T.y_u = (getattr(T, "sold_val", 0.0) + own_use) / wt
+    T.sold_val = 0.0
     # the countryside's income per worker: net crop plus wages, over all rural workers (its average product);
     # a migrant compares like with like (the town's output per worker)
     hw = m._workers(alive)
@@ -148,3 +167,8 @@ def migrate(m, alive):
                 m.L.population.moves[(TOWN, POP_CATEGORIES[c_to])] += 1
             T.pop -= k
             T.mig_out = float(k)
+
+
+def buy_wool(m, offered, price):
+    """D-15 adds the town's wool purchases; under D-14 alone the town buys none."""
+    return 0.0
