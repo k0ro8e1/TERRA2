@@ -46,6 +46,8 @@ def stats(m):
         hh_hiring_out=float((m.hired_out[al] > 0).mean()), pers_in_wage_hh=float(pers[m.hired_out[al] > 0].sum() / max(pers.sum(), 1)),
         wage_inc_share=float(wage_inc.sum() / max(wage_inc.sum() + own.sum(), 1e-9)),
         wage_real=float(m.wage), rent_acre_comp=float((P.rent * lease).sum() / max((P.area * lease).sum(), 1e-9)),
+        rent_acre_all=float((P.rent * (lease | ((P.status == ST_LEASE_NEG) & ara))).sum()
+                            / max((P.area * (lease | ((P.status == ST_LEASE_NEG) & ara))).sum(), 1e-9)),
         auction_rent=float(bs[:, 1].mean()) if bs.size else np.nan, auction_bidders=float(bs[:, 0].mean()) if bs.size else np.nan,
         vacant_share=float(((P.status == ST_VACANT) & ara).sum() / max(ara.sum(), 1)),
         neg_share=float(((P.status == ST_LEASE_NEG) & ara).sum() / max(ara.sum(), 1)),

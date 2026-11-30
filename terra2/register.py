@@ -346,6 +346,7 @@ _EV = [
     ("pandemic_mort", "D4", 0.45, 0.35, 0.55, "share", "B", "SRC-D §2: Broadberry et al. 46%"),
     ("recur_hazard", "D4", 0.10, 0.07, 0.15, "per yr", "B", "SRC-D §2: per-community return interval ≈ 10 yr (eh.net); the national count of plague years (0.22/yr) counts any locality, and TERRA's region is one locality (corrected in 1a.5)"),
     ("recur_mort", "D4", 0.08, 0.03, 0.20, "median share", "B", "SRC-D §2: eh.net; FTC WP 80"),
+    ("plague_span", "D4", 318.0, 300.0, 340.0, "yr", "B", "England: Black Death 1348 to the last major outbreak 1665-66; after it plague is gone"),
     ("quiet_hazard", "D4", 0.075, 0.05, 0.10, "per yr", "B", "SRC-D §2: Levine p. 107 (Bottesford)"),
     ("quiet_mort", "D4", 0.05, 0.02, 0.17, "median share", "B", "SRC-D §2: Levine p. 107"),
     # holdings and tenure (SRC-D §3)

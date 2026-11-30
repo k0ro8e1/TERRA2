@@ -101,3 +101,25 @@ otherwise be lost. Add grain loans.
   employment, and alms. Large peasant holders still hoard and spoil what they cannot lend.
 
 **Unchanged:** fr count (31), all thresholds, viability measured from the start of the burn-in.
+
+## D-4 Post-plague basics (branch `postplague-basics`; pre-decision state is `lord-sales`)
+
+**Problem.** After D-3 most in-window failures came after the plague. The diagnostic
+(`docs/results/POSTPLAGUE.md`) found four basics missing or broken:
+- a fresh 45% pandemic about every 200 years;
+- plague that never ends;
+- land rents that hardly fell while up to half the land lay vacant;
+- debt compounding without limit at 33%.
+
+**Provisional fixes.**
+1. **One pandemic per run.** The arrival year is still drawn from `pandemic_hazard`; afterwards there are only
+   recurrences.
+2. **The plague era ends.** New ev parameter `plague_span`: 318 years (300–340, B). This is the time from the
+   Black Death in 1348 to the last major English outbreak in 1665–66.
+3. **Auction competition scales with supply.** Each bidder bids on at most `w_max` plots, so bidders per plot
+   are about pool × w_max ÷ plots offered.
+4. **Plots with too few bidders still get let.** They go at historic dues to a niche household or a landless
+   household. If neither is available, they go to a holder from the bidder pool, rather than staying empty. A
+   lone bidder pays the reserve, not nothing.
+5. **Uncollectable debt is written off.** Debt above the borrower's expected net crop is written off each
+   Michaelmas.

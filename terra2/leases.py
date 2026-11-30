@@ -101,10 +101,14 @@ def auction(m, offered, kind):
     idx = np.argsort(rng.random((order.size, pool.size)), axis=1)[:, :K] if pool.size <= K * CONST["per_100"] \
         else rng.integers(0, pool.size, (order.size, K))
     who = pool[idx]
+    # postplague-basics: a bidder bids on at most w_max plots (as many as it may win), so the number of bidders
+    # per plot falls when plots are plentiful relative to bidders; unbid plots go to negotiation or stay vacant.
+    per_plot = rng.binomial(pool.size, min(1.0, p.w_max / order.size), order.size)
+    who = np.where(np.arange(K)[None, :] < np.minimum(per_plot, K)[:, None], who, -1)
     sp = spare[idx]
     crop = expected_plot_crop(m, order)[:, None]
     lab = plot_labour(m, order)[:, None]
-    seed_ok = H.grain[who] >= (p.seed_per_acre * P.area[order])[:, None]
+    seed_ok = (who >= 0) & (H.grain[np.maximum(who, 0)] >= (p.seed_per_acre * P.area[order])[:, None])
     bids = np.where(seed_ok, p.phi * np.maximum(crop - np.maximum(lab - sp, 0.0) * m.wage, 0.0), 0.0)
     who = np.where(seed_ok, who, -1)
     win, rent, nb = _resolve(bids, who, int(p.w_max), int(p.min_bidders), m.cfg.null == "N2",
@@ -146,6 +150,10 @@ def negotiated(m, plots):
     pend = pend[H.alive[pend]] if pend.size else pend
     landless = live[m.held_area[live] <= 0] if m.held_area.size >= H.n else live[:0]
     queue = np.concatenate([pend, rng.permutation(np.setdiff1d(landless, pend))])
+    # postplague-basics: when no niche or landless household is left, a holder who wants more land takes the plot
+    # at historic dues rather than the lord leaving it empty (a single bidder pays the reserve, not nothing)
+    pool, _ = bidder_pool(m)
+    queue = np.concatenate([queue, rng.permutation(np.setdiff1d(pool, queue))]).astype(np.int64)
     left = []
     qi = 0
     m.niches_last = 0.0

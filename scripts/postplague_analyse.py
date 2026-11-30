@@ -5,7 +5,7 @@ NAME = sys.argv[1] if len(sys.argv) > 1 else "postplague_diag"
 out = pickle.load((RES / f"{NAME}.pkl").open("rb"))
 keys = ["pop", "births", "d_base", "d_famine", "d_plague", "form_niche", "form_wage", "form_celib", "niche_avail",
         "wage_opp", "landless_pers", "hh_hiring_out", "pers_in_wage_hh", "wage_inc_share", "wage_real",
-        "rent_acre_comp", "auction_rent", "auction_bidders", "vacant_share", "neg_share", "acres_per_holder",
+        "rent_acre_comp", "rent_acre_all", "auction_rent", "auction_bidders", "vacant_share", "neg_share", "acres_per_holder",
         "acres_per_person", "hungry_holders", "hungry_landless", "output_pc", "consumed_pc", "stocks", "debt"]
 per = ("births", "d_base", "d_famine", "d_plague", "form_niche", "form_wage", "form_celib")
 lines = []

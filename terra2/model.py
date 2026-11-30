@@ -393,7 +393,10 @@ class Model:
         p, rng = self.p, self.rng["plague"]
         if self.ysp >= 0:
             self.ysp += 1
-        if rng.random() < p.pandemic_hazard:
+            if self.ysp > p.plague_span:      # postplague-basics: the plague era ends
+                return 0.0
+        # postplague-basics: one pandemic per run (the Black Death); afterwards only recurrences
+        if self.ysp < 0 and rng.random() < p.pandemic_hazard:
             lo, hi = self.lo_hi("pandemic_mort")
             self.ysp = 0
             m = rng.uniform(lo, hi)

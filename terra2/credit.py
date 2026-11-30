@@ -92,7 +92,11 @@ def annual(m, alive):
         m.Lr.grain += m.Lr.credit * f
         H.credit[live] *= 1.0 - f
         m.Lr.credit *= 1.0 - f
+    # debt beyond what the borrower's expected net crop could ever repay is uncollectable and written off
+    # (without this, unpaid debt compounds at the interest rate without limit)
+    net = np.maximum(m.expected_harvest_hh[alive] - m.seed_need[alive], 0.0)
     w = H.debt[alive] * p.default_rate
+    w = np.maximum(w, H.debt[alive] - net)
     H.debt[alive] -= w
     _shrink_claims(m, float(w.sum()))
     # absorb floating-point drift (it would otherwise compound at the interest rate)
