@@ -53,3 +53,10 @@ def test_lord_outlays_become_wages_not_waste():
     # lords' enforcement, retinue and option spending no longer leaves as lord_use; only upkeep does
     upkeep = on.p.basket_grain * on.p.lord_maint * on.n_lords
     assert on.flow["lord_use"] <= upkeep * 1.0001
+
+
+def test_real_wage_metric_deflates_by_basket():
+    m = _m()
+    w0 = m.real_wage()
+    m.pc *= 2.0                       # the composite dearer, grain wage unchanged: the real wage falls
+    assert m.real_wage() < w0

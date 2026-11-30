@@ -427,7 +427,7 @@ class Model:
                    "flights", "bindings", "withholds", "conversions", "exits", "leases_comp", "sown_area",
                    "missed", "labour_used_share", "byemp_days", "celibacy", "hh_size", "harvest", "stocks_pre",
                    "pg_post", "mkt_land_nd", "wage_share_nd", "dues_real_acre", "binding_serf", "wage_income_landless", "yield_seed",
-                   "marr_age", "niche_avail", "celib_share")
+                   "marr_age", "niche_avail", "celib_share", "wage_basket")
 
     def run(self, years=None):
         years = years or self.cfg.years
@@ -514,6 +514,14 @@ class Model:
         if self.lords_on:
             inst.enforcement_quarter(self)
         self._price_level_quarter()
+
+    def real_wage(self):
+        """Real day wage in units of the base consumption basket (real-wage metric): the nominal wage
+        w·pg·P deflated by the price of the t = 0 basket, P·(w_g·pg + w_c·pc), with w_g = 1 − s and w_c = s/pc0 the
+        base expenditure weights of grain and the composite. Unlike the grain wage it does not rise merely because
+        grain is cheap. Prices are renormalised so the base index is 1 in each session, so this is ≈ w·pg."""
+        cpi = self.wg_weight * self.pg + self.wc_weight * self.pc
+        return float(self.wage * self.pg / max(cpi, EPS))
 
     def _price_level_quarter(self):
         p, rng = self.p, self.rng["market"]
@@ -1057,7 +1065,8 @@ class Model:
         r["pg_nom"].append(self.pg * self.P_level)
         r["pc_nom"].append(self.pc * self.P_level)
         r["wage_nom"].append(self.wage * self.pg * self.P_level)
-        r["wage_real"].append(self.wage)
+        r["wage_real"].append(self.wage)          # grain wage: bushels per day
+        r["wage_basket"].append(self.real_wage())
         r["rent_acre"].append(rent_acre)
         r["rent_wage"].append(rent_acre / max(self.wage, EPS) if rent_acre > 0 else np.nan)
         r["output_pc"].append(out / max(pop, 1.0))

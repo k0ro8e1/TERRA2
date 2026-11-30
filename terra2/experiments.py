@@ -19,7 +19,7 @@ KEEP = ("pop", "mkt_land", "wage_share", "rent_wage", "kappa_mean", "holdings_lt
         "colonised", "subdivided", "harvest", "pg_post", "stocks_pre", "mkt_land_nd", "wage_share_nd", "plague",
         "hh_size", "wage_real", "rent_acre", "landless_share", "wage_income_landless", "N_mean", "output_pc",
         "pg_nom", "wage_nom", "P_level", "flights", "bindings", "conversions", "exits", "withholds", "comp_share",
-        "yield_seed", "marr_age", "niche_avail", "celib_share")
+        "yield_seed", "marr_age", "niche_avail", "celib_share", "wage_basket")
 
 
 # ------------------------------------------------------------------ prior draws

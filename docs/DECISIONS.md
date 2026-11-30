@@ -169,3 +169,13 @@ Tests:
 - N3 (exaction lowers manure) now tests the mechanism, a shorter horizon, because binary effort did not bind
   at seed 2.
 - New tests are in `terra2/tests/test_audit_fixes.py`.
+
+## D-7 Real-wage metric (branch `real-wage`)
+- **Measure.** `wage_basket` is the day wage deflated by the t = 0 consumption basket: w·pg ÷ (w_g·pg + w_c·pc),
+  with base weights 1 − s and s ÷ pc0. `wage_real` stays the grain wage (bushels per day) and is labelled so.
+- **Finding (centre seed 2).** The basket wage moves almost exactly with the grain wage: ×6–7 in the first 30
+  years after the pandemic, ×3.4 at +51–100 and ×1.6 at +101–200. The relative price of grain barely moves, so
+  the overshoot is not a measurement artefact.
+- **Check target.** Munro: English real wages did not rise at once. They fell through the 1340s into the 1360s
+  and recovered only from the later 1370s, about 30 years on, then rose above the late-1330s peak. The model's
+  immediate jump fails this check.
