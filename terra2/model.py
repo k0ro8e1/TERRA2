@@ -88,6 +88,8 @@ class Model:
         self._build_world()
         self.rec = {k: [] for k in self.RECORD_KEYS}
         self.arm_now = cfg.arm
+        self.pop_start = self.pop0          # viability-window: viability is measured from here
+        self.burn = {"pop": np.zeros(0), "yield_seed": np.zeros(0)}
         if cfg.burn_in and self.p.burn_in_years > 0:
             self._burn_in()
 
@@ -275,6 +277,7 @@ class Model:
             self.step()
         self.cfg.plague = plague
         self.arm_now = self.cfg.arm
+        self.burn = {"pop": np.asarray(self.rec["pop"], float), "yield_seed": np.asarray(self.rec["yield_seed"], float)}
         self.year = 0
         self.events = []
         self.rec = {k: [] for k in self.RECORD_KEYS}
@@ -410,7 +413,7 @@ class Model:
                    "holdings_lt_hstar", "holdings_ge_18", "colonised", "subdivided", "S_v", "F_mean",
                    "flights", "bindings", "withholds", "conversions", "exits", "leases_comp", "sown_area",
                    "missed", "labour_used_share", "byemp_days", "celibacy", "hh_size", "harvest", "stocks_pre",
-                   "pg_post", "mkt_land_nd", "wage_share_nd", "dues_real_acre", "binding_serf", "wage_income_landless")
+                   "pg_post", "mkt_land_nd", "wage_share_nd", "dues_real_acre", "binding_serf", "wage_income_landless", "yield_seed")
 
     def run(self, years=None):
         years = years or self.cfg.years
@@ -421,7 +424,7 @@ class Model:
         return self
 
     def viable_now(self):
-        return self.rec["pop"][-1] > self.p.viability_floor * self.pop0 * CONST["abort_floor"]
+        return self.rec["pop"][-1] > self.p.viability_floor * self.pop_start * CONST["abort_floor"]
 
     def step(self):
         H, p = self.H, self.p
@@ -1009,6 +1012,7 @@ class Model:
         r["celibacy"].append(float(H.celibs[live].sum() / max(H.celibs[live].sum() + H.adults[live].sum(), 1)))
         r["hh_size"].append(pop / max(live.size, 1))
         r["harvest"].append(float(self.flow["harvest"]))
+        r["yield_seed"].append(float(self.flow["harvest"]) / max(float(self.flow["seed"]), EPS))
         r["stocks_pre"].append(getattr(self, "stocks_pre", 0.0))
         r["pg_post"].append(getattr(self, "pg_post", self.pg))
         nd_mkt, nd_wage = inst.non_dispossessed(self)

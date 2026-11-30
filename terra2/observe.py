@@ -44,8 +44,12 @@ def classify(s, p, land_key="mkt_land", wage_key="wage_share"):
     return out
 
 
-def viable(s, pop0, p, ledger_res):
+def viable(s, pop0, p, ledger_res, burn_pop=None):
+    """Population never below viability_floor × pop0, ledgers closed. With burn_pop given (viability-window),
+    pop0 is the population at the start of the burn-in and the burn-in years count too."""
     pop = s["pop"]
+    if burn_pop is not None and np.size(burn_pop):
+        pop = np.concatenate([np.asarray(burn_pop, float), np.asarray(pop, float)])
     ok = pop.size > 0 and pop.min() >= p.viability_floor * pop0
     ok = ok and all(v <= CONST["ledger_tol"] for v in ledger_res.values())
     return bool(ok)
