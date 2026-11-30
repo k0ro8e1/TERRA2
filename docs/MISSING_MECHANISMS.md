@@ -10,6 +10,30 @@ Current issues these bear on:
 - **(L)** the landless almost vanish after the plague;
 - **(F2)** extraction no longer lowers density.
 
+## Verification against the code (2026-11-30, `audit-fixes` state)
+Every item below was checked by searching and reading the code. Five were overstated and are corrected in
+place.
+
+| Item | Verdict | What the code actually has |
+|---|---|---|
+| Ages | **Partly present** | People are counts by category (children, candidates, celibates, adults), not individuals with ages. Each household carries couple-level timing: `formed` (year of marriage) and `fec_until` (end of fecundity). Fertile against post-fertile adults have different hazards, and child mortality is separate. Individual ages ("persons age") are specified only for the **1a-HH variant (bundle 1a.6), which has not been built**. |
+| Age-selective plague | **Absent, but categories would allow it** | Plague mortality applies one rate to every category (`model._demography`, `kill`). A child-heavy outbreak like 1361 needs only per-category plague rates, not full ages. |
+| Lighter husbandry | **Overstated: partly present** | The labour required per acre is fixed. But "rest" work (weeding, carting) is hired only while its marginal value covers the wage (`labour_session`, `mv_rest`), and undone rest work costs π_w of the crop. So high wages already cut hired cultivation effort. What is missing: own labour always does the full work, and nothing changes the method. |
+| Retreat from marginal land | **Partly present** | Plots have three quality classes. In the leasing arms, since D-6, bids and surrender value land by quality, so poor plots are let cheapest and given up first. Customary allocation and arm 0 pick vacant plots without regard to quality, and nothing deserts settlements. |
+| Seigneurial reaction | **Partly present** | Lords can levy higher dues, coerce, re-bind lost tenants to serf status (`_binding`, after flight) and charge arbitrary succession fines (`fine_mult_arb`). What is missing is a reaction tied to labour scarcity or wages, such as reimposing labour services or restricting movement. |
+| Collective resistance | **Partly present** | Withholding is collective at estate level: a whole estate withholds together with probability S_v. What is missing is region-wide revolt and any feedback to enforcement. |
+| Manorial courts | **Partly present** | A court can block conversions (`c_court`). There are no bylaws on hiring, gleaning or debt. |
+| Technical change | **Partly present** | Lords can improve demesne soil (L-improve, +N) and peasants choose manuring effort. There are no new rotations, legumes or convertible husbandry. |
+| Grain for fodder | **Partly present** | Horses eat oats (`fodder` flow). Grain does not go to fattening or brewing. |
+| Lenders with identity | **Partly present** | Lords lend their unspent surplus (D-3), but through an anonymous pool. There is no lender-borrower tie and no mortgage. |
+| Leisure and effort | **Partly present** | Since D-6, households that are not short of food cap slack work at Clark's by-employment days, and peak supply has a reservation wage. There is no backward-bending response to the wage itself. |
+| Peasant land market | **Partly present** | Leases are auctioned among peasants (a rental market). Freehold sales happen only in distress. |
+| Lords' service hiring | **Partly present** | Since D-6, lords' outlays pay for service days. There are no live-in annual servants. |
+| Wage measure | **Confirmed** | `wage_real` is `m.wage`, the wage in **grain per day** (`model.py:1060`). It is not deflated by a basket that includes the composite. |
+| Statute of Labourers | **Absent** | No wage ceiling, compulsion or mobility limit anywhere; the wage changes only in `labour_session`. |
+| Arable-to-pasture conversion | **Absent** | `P.use` is set at the start (`model.py:168`) and changed only by colonisation (waste to arable, `lords.py:536`). |
+| Tithe; royal taxation; towns; coin and money; ale and brewing; diet shift; two sexes; servants in husbandry; other diseases; climate trend; livestock disease; poor relief and alms; storage markets; regional mobility (except the off-by-default valve) | **Absent** | There is no code for any of these. A search for each term finds nothing relevant. |
+
 ## Checked in the code (the two the user raised)
 - **No wage suppression.** Wages move only by excess demand in `market.labour_session`, with the mean
   reservation wage as the floor. Lords' coercive stock F and cohesion C_l act on dues, flight and binding, never
@@ -26,10 +50,10 @@ Current issues these bear on:
 | Mechanism | What it would do | Bears on |
 |---|---|---|
 | **Ordinance (1349) and Statute (1351) of Labourers** | Wages capped at pre-plague rates, compulsion to work, limits on leaving a master. Enforced by justices, so imperfectly; evasion ran through perquisites and payment in kind. Lords' collective action through the state. | W, L |
-| **Seigneurial reaction** | Labour services and villein status reasserted after 1349. Entry fines, heriots and merchet raised; in the model, succession fines are fixed. | W, F2, flight |
+| **Seigneurial reaction to labour scarcity** (levy, coercion, re-binding and arbitrary fines exist) | Labour services and villein restrictions reimposed **in response to wages and labour shortage**, and merchet. | W, F2, flight |
 | **Church tithe (≈10% of gross produce)** | A large, steady extraction the model lacks. It cuts surplus and makes low-productivity worlds harder to sustain. | V, S, F2 |
 | **Royal taxation** (lay subsidies, purveyance, poll taxes 1377–81) | A second extraction channel, paid in coin, so it forces grain sales. Wartime timing. | V, S, money |
-| **Collective resistance** (1381) and lords' cohesion acting through the state | Turns the fixed cohesion C_l into an outcome: the Statute and the revolt are its two sides. | W, flight |
+| **Region-wide revolt** (1381) and lords' cohesion acting through the state (estate-level collective withholding exists) | Turns the fixed cohesion C_l into an outcome: the Statute and the revolt are its two sides. | W, flight |
 | **Manorial bylaws and courts** | Limits on hiring outsiders, gleaning rules, enforcement of debt and contracts. | W, credit |
 | **Poor relief and alms** (parish, monastic, guild) | A channel from surplus to the destitute other than the market. | S, T |
 
@@ -50,7 +74,7 @@ Current issues these bear on:
 ## Within farming
 | Mechanism | What it would do | Bears on |
 |---|---|---|
-| **Less intensive husbandry** | `total_days_acre` is fixed: fewer weedings or less carting cannot trade yield for labour when wages are high. | W |
+| **Own-labour intensity and method** | Hired rest work already responds to the wage (see verification). Own labour always does the full requirement, and the method never changes. | W |
 | **Rigid labour calendar** | Cloth is made only in the slack quarter, so labour cannot move between field and craft when pc/pg is high. | W, S |
 | **Technical change** (legumes, convertible husbandry, better rotations) | No new techniques; they matter later for the take-off classifier. | V |
 | **Lenders with identity** (lords, the church, mortgages) | The loan pool is anonymous and pooled; credit tied to land is absent. | S, L |
@@ -66,13 +90,13 @@ Current issues these bear on:
 ## Demography and environment
 | Mechanism | What it would do | Bears on |
 |---|---|---|
-| **Age structure** (individual ages, not categories) | Marriage-age distributions, age-specific mortality and fertility; removes the exponential-waiting artefacts. | M, B, T |
-| **Age-selective plague** (e.g. 1361's "children's plague") | Recurrences that strike the young cut replacement far more than their crude toll. | T |
+| **Individual ages** (specified for 1a-HH, not built) | Marriage-age distributions and age-specific rates; removes the exponential-waiting artefacts. The core has categories and couple-level timing only. | M, B, T |
+| **Age-selective plague** (e.g. 1361's "children's plague") | Recurrences that strike the young cut replacement far more than their crude toll. **Possible without full ages:** per-category plague rates. | T |
 | **Other disease** (the 15th-century high-mortality regime: sweating sickness, tuberculosis, dysentery) | Hatcher's argument that mortality, not fertility, kept population low. | T, W |
 | **Rural-to-urban migration of the young** | Drains candidates for marriage. | M, T |
 | **Livestock disease** (murrain 1319–21) and climate shocks (the Great Famine 1315–22) | Correlated harvest and herd crises. | V, T |
 | **Climate trend** | Weather is stationary; there is no 14th-century deterioration or early Little Ice Age. | V, T |
-| **Retreat from marginal land** | Worst-quality land abandoned first, and settlements deserted. | V, T |
+| **Retreat from marginal land** (partly present in the leasing arms) | Worst-quality land abandoned first under all tenures, and settlements deserted. | V, T |
 
 ## Also not mechanisms but matter
 - **Initial conditions (B).** The starting density is set by household count, not by carrying capacity, so the
