@@ -196,3 +196,18 @@ Tests:
   - Ledgers close, and both seeds are viable.
   - Seed 2 grows to 3× t0 before the plague: the landless share reaches 44% and the marriage age 34. Alms appear
     to sustain a larger landless population.
+
+## D-9 Royal taxation (branch `taxation`; pre-decision state is `tithe-church`)
+- **The Crown is outside the region.** Tax leaves it as a new ledger outflow, `tax` (war spending abroad).
+- **Lay subsidy.**
+  - Granted in a year with probability `subsidy_freq`: 0.4 (0.2–0.6, C).
+  - Rate: a fifteenth (`subsidy_rate` 0.0667, B) of moveables (grain, composite, livestock) above an exemption of
+    `tax_exempt` × the basket (C).
+  - The first levy fixes the region's quota in money, as the 1334 quotas did. Later levies share the same nominal
+    sum among those left, so the per-head burden rises after the plague and erodes only with inflation.
+  - Church estates pay a clerical tenth of tithe and rent income in the same years.
+- **Poll taxes.** 29, 31 and 32 years after the pandemic (1377, 1379, 1380–81), at 1, 1 and 3 day wages per person
+  of candidate age or older (`poll_days`, C).
+- **Size (centre seed 0, 200 years).** The tithe takes 9.7% of the gross harvest. Tax takes 1.1% on average and
+  2.6% in levy years.
+- **New records:** `tithe_share`, `tax_share`.

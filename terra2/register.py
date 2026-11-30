@@ -250,7 +250,8 @@ _STRUCT = [
 CONST = {
     "quarters": 4, "subwindows": 2, "ha_per_acre": 0.4047, "acres_per_ha": 2.4711,
     "Q1": 0, "Q2": 1, "Q3": 2, "Q4": 3, "per_100": 100, "years_per_century": 100, "bisect_iter": 60,
-    "phi1": 0.6180339887, "phi2": 0.4142135624, "z90": 1.645, "life_table_age": 25, "plough_quarters": 2, "abort_floor": 0.5,
+    "phi1": 0.6180339887, "phi2": 0.4142135624, "z90": 1.645, "life_table_age": 25,
+    "poll_years": {29: 1.0, 31: 1.0, 32: 3.0}, "plough_quarters": 2, "abort_floor": 0.5,
     "h7_mult": 1.8, "kg_per_t": 1000, "days_per_year": 365, "tiny": 1e-3, "eps": 1e-12, "n_hh_default": 2000, "years_default": 600, "ledger_tol": 1e-9, "h8_window": 11, "min_obs": 5, "ci_lo": 2.5, "ci_hi": 97.5, "z95": 1.96, "z80": 0.8416, "h3_year": 300, "h6_tol": 0.08, "h7_years": 100,
     "h8_small": 0.1, "h11_years": 250, "h11_en": 2.0, "h11_fr": 1.5, "cyc_window": 25, "cyc_gap": 100, "hash_len": 16, "mde_base_rate": 0.05, "struct_sens": 0.1, "sobol_seeds": 3,
 }
@@ -378,6 +379,11 @@ _EV = [
     ("tithe_rate", "I7", 0.10, 0.07, 0.10, "share of gross crop", "B", "canon law: a tenth of gross produce, taken in the field; effective rate lower through custom and evasion (bounds argued)"),
     ("church_land_share", "I7", 0.26, 0.20, 0.33, "share of estates", "C", "the Church's share of Domesday landed wealth, about a quarter (Ayton and Davis 1987, Ecclesiastical wealth in England in 1086); figure from the general literature, not checked here"),
     ("alms_share", "I7", 0.10, 0.02, 0.33, "share of tithe", "C", "canonical division set a share of tithe for the poor (a third or a quarter); practice far lower; bounds argued"),
+    ("subsidy_freq", "I7", 0.4, 0.2, 0.6, "share of years", "C", "lay subsidies were granted at frequent but irregular intervals in wartime (Bailey, Bucks 1327 subsidy); share of years argued"),
+    ("subsidy_rate", "I7", 0.0667, 0.05, 0.10, "share of moveables", "B", "a fifteenth (6.7%) for rural vills, a tenth for towns; quotas fixed from 1334"),
+    ("tax_exempt", "I7", 0.5, 0.25, 1.0, "yr of basket", "C", "moveables below an exemption were not taxed; level argued"),
+    ("clerical_tenth", "I7", 0.10, 0.05, 0.10, "share of income", "C", "clergy granted tenths in convocation in subsidy years; argued"),
+    ("poll_days", "I7", 1.0, 0.75, 1.5, "day wages per head", "C", "1377 poll tax 4d. per head aged 14+, about a day's wage after the plague; 1380-81 12d."),
     ("risk_free_rate", "A3b", 0.10, 0.05, 0.15, "per yr", "C", "Nicolussi-Köhler (Tirol 1287-1471) WP: risk-free loans assumed ≈10%, trade loans 20-28% (fn 39: Clark 1988, 2005; Bell/Brooks/Moore 2009); bounds argued"),
     ("marr_age_ready", "D1", 20.0, 19.0, 22.0, "yr (female)", "B", "age at marriage where land is abundant: colonial America ≈20 vs England 25-26 (Haines 1996; Wells 1992)"),
     ("status_weight_customary", "I22", 0.5, 0.3, 0.7, "", "C", "spec convention; no source"),

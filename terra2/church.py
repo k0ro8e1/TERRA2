@@ -34,6 +34,7 @@ def init_church(m):
 
 def collect(m, alive):
     """Tithe on this year's harvest, in the field (called right after the harvest)."""
+    m.flow_tithe = 0.0
     if not m.lords_on or not getattr(m.Lr, "church", np.zeros(0)).any():
         return
     H, p = m.H, m.p
