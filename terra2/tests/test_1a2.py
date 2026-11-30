@@ -76,7 +76,8 @@ def test_N3_extraction_lowers_fertility_investment():
 def _n10(link, seed=7):
     y0 = 30
     kw = dict(arm="none", n_hh=800, years=y0 + 4, seed=seed, plague=False, herd_feed_link=link,
-              land_use_live=False)   # D-10: conversion changes which plots are arable and confounds yield per acre
+              land_use_live=False,   # D-10: conversion changes which plots are arable and confounds yield per acre
+              open_economy=False)    # D-14: world trade buffers the failure (imports), which hides the herd channel
     ctrl = Model(Config(**kw)).run().series()
     shock = Model(Config(force_failure_year=y0, **kw)).run().series()
     return y0, ctrl, shock

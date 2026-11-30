@@ -316,3 +316,13 @@ The region trades with a world whose prices are exogenous; the region is a price
 - **Use.** Wool saves composite labour in town production, as it does in rural households (D-1).
 - **Effect (centre seeds 0 and 2).** The town absorbs the countryside's surplus wool, so wool exports are ≈ 0.
   The town is 7–16% of the population, nearer the ≈ 15% target; spoilage is 9–10% of the harvest.
+
+## D-16 Lords spend across goods (branch `lord-goods`; pre-decision state is `wool-market`)
+- **Split.** A lord's spending out of surplus above reserve (D-3) now splits:
+  - `lord_share_import` (0.25, C) on imports (wine, spices, silks), bought abroad with grain;
+  - `lord_share_service` (0.25, C) on building, servants and retinue, paid as service wages (D-6 outlays);
+  - the rest on the composite.
+  Dyer stresses heavy aristocratic outlay on wine, spices and fabrics; the shares are argued.
+- **Effect.** Imports are 6–9% of the harvest.
+- **Test.** N10 now also runs with `open_economy=False`. World trade buffers a harvest failure through imports
+  and hides the herd channel the test isolates. This failure was present in the D-15 commit and is fixed here.

@@ -230,7 +230,16 @@ def goods_session(m, alive):
         # reserve is spent on the composite, spread evenly over the sessions left before the next harvest.
         # Their composite is consumed, not resold.
         lsur = np.maximum(m.Lr.grain - lord_reserve(m), 0.0)
-        og_l = lsur * pg / max(getattr(m, "sessions_left", 1), 1)
+        spend = lsur / max(getattr(m, "sessions_left", 1), 1)
+        # D-16: lords spend across goods: imports bought abroad with grain, building and service paid as wages,
+        # the rest on the composite
+        imp = spend * p.lord_share_import * (1.0 if m.cfg.open_economy else 0.0)
+        svc = spend * p.lord_share_service
+        m.Lr.grain -= imp
+        m.flow["imports"] = m.flow.get("imports", 0.0) + float(imp.sum())
+        m.flow["grain_out"] += float(imp.sum())
+        m.Lr.outlay += svc
+        og_l = (spend - imp - svc) * pg
         oc_l = np.zeros_like(og_l)
     elif m.lords_on:
         lres = p.basket_grain * p.lord_maint + (m.D_win + m.D_spr) * p.seed_per_acre

@@ -398,6 +398,8 @@ _EV = [
     ("world_sd", "A6", 0.05, 0.02, 0.10, "per yr", "C", "exogenous world composite price, log AR(1) shock (argued)"),
     ("world_rho", "A6", 0.9, 0.7, 0.98, "", "C", "persistence of world price shocks (argued)"),
     ("wool_value_share", "T1", 0.35, 0.25, 0.5, "share of cloth value", "C", "raw wool's share of a woollen cloth's value (argued); England exported 25-45k sacks (165 kg) a year c.1280-1340"),
+    ("lord_share_import", "B9", 0.25, 0.1, 0.4, "share of lords' spending", "C", "imported wine, spices, silks (Dyer, aristocracy as consumers: heavy outlay on wine, spices, fabrics; shares argued)"),
+    ("lord_share_service", "B9", 0.25, 0.1, 0.4, "share of lords' spending", "C", "building, servants, retinue (Dyer; shares argued)"),
     ("risk_free_rate", "A3b", 0.10, 0.05, 0.15, "per yr", "C", "Nicolussi-Köhler (Tirol 1287-1471) WP: risk-free loans assumed ≈10%, trade loans 20-28% (fn 39: Clark 1988, 2005; Bell/Brooks/Moore 2009); bounds argued"),
     ("marr_age_ready", "D1", 20.0, 19.0, 22.0, "yr (female)", "B", "age at marriage where land is abundant: colonial America ≈20 vs England 25-26 (Haines 1996; Wells 1992)"),
     ("status_weight_customary", "I22", 0.5, 0.3, 0.7, "", "C", "spec convention; no source"),
