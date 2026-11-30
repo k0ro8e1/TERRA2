@@ -179,3 +179,20 @@ Tests:
 - **Check target.** Munro: English real wages did not rise at once. They fell through the 1340s into the 1360s
   and recovered only from the later 1370s, about 30 years on, then rose above the late-1330s peak. The model's
   immediate jump fails this check.
+
+## D-8 Church lands and the tithe (branch `tithe-church`; pre-decision state is `real-wage`)
+- **Church estates.** A share `church_land_share` of estates are ecclesiastical: 0.26 (0.20–0.33, C), about a
+  quarter of Domesday landed wealth. They behave as lords (dues, rents, demesne, D-3 spending).
+- **Tithe.** `tithe_rate` is 0.10 of the **gross** crop (0.07–0.10, B), taken in the field before wages and dues.
+  It is paid by all peasant harvests and by lay demesne; church demesne is exempt. Each estate's tithe goes to an
+  ecclesiastical estate (its own, or the appropriator assigned at the start). Arm `none` has no lords and so no
+  church.
+- **Alms.** `alms_share` of the tithe (0.10; 0.02–0.33, C; the canonical third or quarter was rarely met) is held
+  as a fund and paid each quarter to households short of the quarter's basket, pro rata. The fund is counted in
+  the grain ledger.
+- **Not included.** Tithe of wool, lambs and other produce; personal tithes; the parish clergy as separate
+  households.
+- **Quick check (centre seeds 0 and 2).**
+  - Ledgers close, and both seeds are viable.
+  - Seed 2 grows to 3× t0 before the plague: the landless share reaches 44% and the marriage age 34. Alms appear
+    to sustain a larger landless population.

@@ -60,3 +60,11 @@ def test_real_wage_metric_deflates_by_basket():
     w0 = m.real_wage()
     m.pc *= 2.0                       # the composite dearer, grain wage unchanged: the real wage falls
     assert m.real_wage() < w0
+
+
+def test_tithe_goes_to_church_estates_and_alms_to_the_short():
+    m = Model(Config(arm="a", corner="en", n_hh=300, years=20, seed=3))
+    m.run()
+    assert m.Lr.church.any() and (m.Lr.tithe_in[~m.Lr.church] == 0).all()
+    assert m.Lr.tithe_in.sum() > 0
+    assert all(v <= 1e-9 for v in m.ledger_res.values())

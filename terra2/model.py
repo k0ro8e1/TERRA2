@@ -24,6 +24,7 @@ from .ledgers import Ledgers
 from . import institutions as inst
 from . import market as mkt
 from . import credit
+from . import church
 
 EPS = CONST["eps"]
 Q = CONST["quarters"]
@@ -499,6 +500,7 @@ class Model:
             mkt.goods_session(self, alive)
             self.stocks_pre = float(self.H.grain[alive].sum() + self.Lr.grain.sum())
             self._harvest(alive)
+            church.collect(self, alive)
             mkt.settle_harvest_wages(self, alive)
             if self.lords_on:
                 inst.settle_obligations(self, alive)
@@ -510,6 +512,7 @@ class Model:
             credit.session(self, alive)
         if q == Q3:
             self.pg_post = self.pg
+        church.alms(self, alive, self.p.basket_grain * self._ae(alive) / Q)
         self._consume(alive)
         if self.lords_on:
             inst.enforcement_quarter(self)
@@ -1011,7 +1014,8 @@ class Model:
     def _stocks(self):
         H = self.H
         live = slice(0, H.n)
-        g = float((H.grain[live] * H.alive[live]).sum() + self.Lr.grain.sum()) if hasattr(self, "Lr") else 0.0
+        g = float((H.grain[live] * H.alive[live]).sum() + self.Lr.grain.sum()
+                  + getattr(self.Lr, "alms", np.zeros(1)).sum()) if hasattr(self, "Lr") else 0.0
         c = float((H.cloth[live] * H.alive[live]).sum() + (self.Lr.cloth.sum() if hasattr(self, "Lr") else 0.0))
         return {"grain": g, "cloth": c}
 

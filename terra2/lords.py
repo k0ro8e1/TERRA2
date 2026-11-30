@@ -40,6 +40,8 @@ def init_lords(m):
     m.Lr.levy_age = np.zeros(nl, dtype=np.int64)
     m.Lr.levied = np.zeros(nl, dtype=bool)
     m.Lr.outlay = np.zeros(nl)
+    from .church import init_church
+    init_church(m)
     ara = P.use == USE_ARABLE
     y_acre = float((I.ymax_of(m) * m.ysat(P.N) * p.peasant_yield_ratio)[ara].mean())
     per_farm_acre = y_acre * (1.0 - p.fallow_share) * p.arable_share
