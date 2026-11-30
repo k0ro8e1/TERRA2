@@ -151,6 +151,29 @@ def _wage_opportunity(m):
     return float(2 * earn_per_worker / family)
 
 
+def take_cands(m, idx, n):
+    """D-12: remove n candidates from each household idx (unique), choosing their sexes at random from those
+    present; returns the number of women removed."""
+    H, rng = m.H, m.rng["demography"]
+    idx = np.asarray(idx, dtype=np.int64)
+    n = np.asarray(n, dtype=np.int64)
+    f = H.cands_f[idx]
+    mm = np.maximum(H.cands[idx] - f, 0)
+    n = np.minimum(n, f + mm)
+    nf = rng.hypergeometric(np.maximum(f, 0), mm, n) if idx.size else np.zeros(0, np.int64)
+    H.cands[idx] -= n
+    H.cands_f[idx] -= nf
+    return nf
+
+
+def take_donors(m, donors):
+    """Remove one candidate per entry of donors (a household may repeat)."""
+    if len(donors) == 0:
+        return
+    u, c = np.unique(donors, return_counts=True)
+    take_cands(m, u, c)
+
+
 def marr_age_now(m):
     """audit-fixes (#7): the current emergent peasant marriage age (last year's niche couples), for couples
     formed outside the formation hazards (heirs, partible splits, migrants); Levine's 26 before any is seen."""
@@ -207,7 +230,9 @@ def formation(m, alive):
     niches are plentiful, late (and more celibacy, through the competing hazard) where they are scarce.
     marr_age_peasant is no longer an input to this channel; it is a check on the emergent pre-plague age."""
     H, p, rng = m.H, m.p, m.rng["demography"]
-    c = H.cands[alive]
+    # D-12: candidates in service this year cannot marry (annual contracts)
+    c = np.maximum(H.cands[alive] - H.serv[alive], 0)
+    cf = np.clip(H.cands_f[alive] - H.serv_f[alive], 0, c)
     holder = m.held_area[alive] > 0 if hasattr(m, "held_area") else np.ones(alive.size, bool)
     h_bp = 1.0 / (p.marr_age_peasant - p.cand_entry_age)
     h_ready = 1.0 / (p.marr_age_ready - p.cand_entry_age)
@@ -229,23 +254,33 @@ def formation(m, alive):
     kn = rng.binomial(k, np.where(ht > 0, hn / np.maximum(ht, EPS), 0.0))
     kw = rng.binomial(k - kn, np.where(hw + hc > 0, hw / np.maximum(hw + hc, EPS), 0.0))
     kc = k - kn - kw
+    # D-12: the sexes of those leaving the candidate pool, drawn from those available
+    kf = rng.hypergeometric(cf, c - cf, k)
+    kn_f = rng.hypergeometric(kf, k - kf, kn)
+    rest_f, rest = kf - kn_f, k - kn
+    kw_f = rng.hypergeometric(rest_f, rest - rest_f, kw)
     m.form_stats = (float(kn.sum()), float(kw.sum()), float(kc.sum()))
     m.marr_age_obs = [np.nan, np.nan]
     H.cands[alive] -= k
+    H.cands_f[alive] -= kf
     H.celibs[alive] += kc
     new_ids = []
-    for ks, hz, prolet in ((kn, hn, False), (kw, hw, True)):
-        tot = int(ks.sum())
-        pairs = tot // 2
-        if tot % 2:   # the unpaired candidate stays a candidate
-            j = rng.choice(np.flatnonzero(ks > 0))
-            ks[j] -= 1
-            H.cands[alive[j]] += 1
+    for ks, ksf, hz, prolet in ((kn, kn_f, hn, False), (kw, kw_f, hw, True)):
+        # couples need a man and a woman: the larger sex's surplus stays in the candidate pool
+        men = np.repeat(alive, ks - ksf)
+        women = np.repeat(alive, ksf)
+        rng.shuffle(men)
+        rng.shuffle(women)
+        pairs = min(men.size, women.size)
+        for back, fem in ((men[pairs:], 0), (women[pairs:], 1)):
+            if back.size:
+                np.add.at(H.cands, back, 1)
+                if fem:
+                    np.add.at(H.cands_f, back, 1)
         if pairs == 0:
             continue
-        donors = np.repeat(alive, ks)
-        rng.shuffle(donors)
-        parents = donors[::2][:pairs]
+        donors = np.concatenate([men[:pairs], women[:pairs]])
+        parents = women[:pairs]
         cats = H.cat[donors]
         for c_from, cnt in zip(*np.unique(cats, return_counts=True)):
             m.L.population.moves[(POP_CATEGORIES[c_from], POP_CATEGORIES[CAT_LANDLESS])] += cnt
@@ -332,7 +367,7 @@ _MERGE_STOCKS = ("grain", "cloth", "oxen", "sheep", "wool", "arrears", "owed_ua"
 def _merge(m, a, b):
     """Household b's widowed adult marries household a's: b's people, stocks, claims and land join a."""
     H, P = m.H, m.P
-    for f in ("children", "cands", "celibs"):
+    for f in ("children", "cands", "celibs", "cands_f"):
         getattr(H, f)[a] += getattr(H, f)[b]
     for f in _MERGE_STOCKS:
         getattr(H, f)[a] += getattr(H, f)[b]
@@ -345,7 +380,7 @@ def _merge(m, a, b):
     owner = np.full(H.cap, NO_HOLDER, dtype=np.int64)
     owner[b] = a
     P.holder[mine] = owner[P.holder[mine]]
-    for f in ("adults", "children", "cands", "celibs"):
+    for f in ("adults", "children", "cands", "celibs", "cands_f", "serv", "serv_f"):
         getattr(H, f)[b] = 0
     for f in _MERGE_STOCKS:
         getattr(H, f)[b] = 0.0
@@ -375,7 +410,7 @@ def remarriage(m):
     if k == 0:
         return
     donors = rng.choice(np.repeat(pool, H.cands[pool]), k, replace=False)
-    np.subtract.at(H.cands, donors, 1)
+    take_donors(m, donors)
     wed = rest[:k]
     H.adults[wed] = 2
     for c_from, c_to in zip(H.cat[donors], H.cat[wed]):
@@ -395,7 +430,7 @@ def succession(m):
     take_e = np.where(take_c == 0, np.minimum(1, ce), 0)
     take_k = np.where((take_c == 0) & (take_e == 0), np.minimum(1, ch), 0)
     H.adults[gone] = take_c + take_e + take_k
-    H.cands[gone] -= take_c
+    take_cands(m, gone, take_c)
     H.celibs[gone] -= take_e
     H.children[gone] -= take_k
     H.formed[gone] = m.year
@@ -407,7 +442,7 @@ def succession(m):
         if pool.size:
             k = min(single.size, int(H.cands[pool].sum()))
             donors = rng.choice(np.repeat(pool, H.cands[pool]), k, replace=False)
-            np.subtract.at(H.cands, donors, 1)
+            take_donors(m, donors)
             wed = single[:k]
             H.adults[wed] = 2
             H.fec_until[wed] = m.year + int(p.fecund_end_age - marr_age_now(m))
@@ -444,7 +479,7 @@ def succession(m):
         return
     ids = H.add(split.size)
     H.adults[ids] = 2
-    H.cands[split] -= 2
+    take_cands(m, split, np.full(split.size, 2))
     H.formed[ids] = m.year
     H.fec_until[ids] = m.year + int(p.fecund_end_age - marr_age_now(m))
     H.home[ids], H.lord[ids], H.cat[ids] = H.home[split], H.lord[split], H.cat[split]

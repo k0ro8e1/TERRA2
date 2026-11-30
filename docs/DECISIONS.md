@@ -242,3 +242,25 @@ Tests:
   year, C), out of grain above the reserve. A share `feed_conv` (0.15, C) returns as food.
 - **Effect (centre seeds 0 and 2).** Ale per head is 2.3–2.9 bu before the plague and 4.7–5.7 after, so it
   doubles (the diet shift). The basket real wage rises ×2.3–2.7 after the plague.
+
+## D-12 Two sexes and servants in husbandry (branch `servants-sexes`; pre-decision state is `ale-fodder`)
+- **Two sexes.** Candidates carry a count of women (`cands_f`; half of those coming of age). Every removal (death,
+  marriage, succession, remarriage, partible split) draws sexes at random from those present. Marriages in the
+  formation channels pair one man with one woman; the larger sex's surplus stays in the pool.
+  - **Approximations:** the sex of a widowed adult is not tracked, so remarriage and single-heir donors are any
+    sex; heir couples taken from a household's own candidates are not forced to be mixed.
+- **Servants.** Annual contracts are made at Michaelmas.
+  - **Supply.** A household sends out as many candidates as its own work did not need last year (spare days in
+    servant-years).
+  - **Demand.** Landholders that hired day labour last year, split by sex by the herding (women) and arable (men)
+    shares of their work. A host hires when a servant-year of peak and slack work at the day wages exceeds board
+    plus the servant wage.
+  - **Wages.** Men's and women's servant wages move with excess demand.
+  - **What moves.** Servants work and eat at the host (`_workers` and `_ae` move the days and board). The wage
+    goes to the home household. Servants cannot marry during the contract.
+  - **Not included:** lords' famuli.
+- **Quick check (centre seeds 0 and 2).**
+  - Servants are 4–5% of population before the plague and 1–4% after. The women's share of servants rises from
+    0–3% to 15–42% after the plague, the pastoral direction Voigtländer and Voth argue.
+  - The servant share is probably low against the poll-tax evidence (not checked in this session).
+- **Tests.** N10 now runs with land use frozen as well, for the same selection reason as N3.

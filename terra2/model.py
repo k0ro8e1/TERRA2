@@ -27,6 +27,7 @@ from . import credit
 from . import church
 from . import taxation
 from . import land_use
+from . import service
 
 EPS = CONST["eps"]
 Q = CONST["quarters"]
@@ -201,6 +202,7 @@ class Model:
         H.adults[idx] = 2
         H.children[idx] = rng.poisson(p.init_children, nh)
         H.cands[idx] = rng.poisson(p.init_candidates, nh)
+        H.cands_f[idx] = rng.binomial(H.cands[idx], CONST["female_share"])
         H.formed[idx] = -rng.integers(0, int(p.fecund_end_age - p.marr_age_peasant) + 1, nh)
         H.cover[idx] = 1.0
         H.kappa[idx] = 0.0
@@ -328,11 +330,15 @@ class Model:
     # ------------------------------------------------------------------ aggregates
     def _ae(self, idx):
         H = self.H
-        return H.adults[idx] + H.cands[idx] + H.celibs[idx] + self.p.child_ae * H.children[idx]
+        # D-12: servants eat where they serve
+        return H.adults[idx] + np.maximum(H.cands[idx] - H.serv[idx], 0) + H.serv_in[idx] + H.celibs[idx] \
+            + self.p.child_ae * H.children[idx]
 
     def _workers(self, idx):
         H = self.H
-        return H.adults[idx] + H.cands[idx] + H.celibs[idx] + self.p.child_work * H.children[idx]
+        # D-12: and work where they serve
+        return H.adults[idx] + np.maximum(H.cands[idx] - H.serv[idx], 0) + H.serv_in[idx] + H.celibs[idx] \
+            + self.p.child_work * H.children[idx]
 
     def _rotation(self):
         """Per arable plot: 0 fallow, 1 winter, 2 spring, for this year."""
@@ -431,7 +437,7 @@ class Model:
                    "flights", "bindings", "withholds", "conversions", "exits", "leases_comp", "sown_area",
                    "missed", "labour_used_share", "byemp_days", "celibacy", "hh_size", "harvest", "stocks_pre",
                    "pg_post", "mkt_land_nd", "wage_share_nd", "dues_real_acre", "binding_serf", "wage_income_landless", "yield_seed",
-                   "marr_age", "niche_avail", "celib_share", "wage_basket", "tithe_share", "tax_share", "ale_pc")
+                   "marr_age", "niche_avail", "celib_share", "wage_basket", "tithe_share", "tax_share", "ale_pc", "servant_share", "servant_f_share")
 
     def run(self, years=None):
         years = years or self.cfg.years
@@ -838,7 +844,13 @@ class Model:
         taxation.annual(self, alive)
         if self.cfg.credit:
             credit.annual(self, alive)
+        service.hire(self, alive)
         self._demography(alive)
+        live = np.flatnonzero(H.alive[:H.n])          # servants who married or died leave service
+        H.serv[live] = np.minimum(H.serv[live], H.cands[live])
+        hosted = float(H.serv_in[live].sum())
+        H.serv_in[live] *= float(H.serv[live].sum()) / hosted if hosted > 0 else 0.0
+        H.serv_f[live] = np.minimum(np.minimum(H.serv_f[live], H.cands_f[live]), H.serv[live])
         if self.lords_on:
             inst.annual(self)
         else:
@@ -983,13 +995,20 @@ class Model:
             return k
 
         kill(H.children, m_child)
-        kill(H.cands, h_y)
+        c_before = H.cands[alive].copy()
+        dead_c = kill(H.cands, h_y)
+        # D-12: dead candidates' sexes, and any who were in service
+        H.cands[alive] = c_before
+        inst.take_cands(self, alive, dead_c)
+        H.serv[alive] = np.minimum(H.serv[alive], H.cands[alive])
+        H.serv_f[alive] = np.minimum(H.serv_f[alive], H.cands_f[alive])
         kill(H.celibs, np.where(old, h_o, h_y))
         kill(H.adults, np.where(old, h_o, h_y))
         # children come of age
         up = rng.binomial(H.children[alive], 1.0 / p.cand_entry_age)
         H.children[alive] -= up
         H.cands[alive] += up
+        H.cands_f[alive] += rng.binomial(up, CONST["female_share"])
         self.births_by_cat, self.deaths_by_cat = bc, dc
         # household formation: niche channel (holders), wage channel (anyone), celibacy
         inst.formation(self, alive)
@@ -1094,6 +1113,9 @@ class Model:
         r["tithe_share"].append(float(getattr(self, "flow_tithe", 0.0)) / hv)
         r["tax_share"].append(float(self.flow.get("tax", 0.0)) / hv)
         r["ale_pc"].append(float(self.flow["ale"]) / max(r["pop"][-1], 1.0))
+        ss = getattr(self, "serv_stats", [0.0, 0.0])
+        r["servant_share"].append(sum(ss) / max(r["pop"][-1], 1.0))
+        r["servant_f_share"].append(ss[1] / max(sum(ss), 1.0))
         r["rent_acre"].append(rent_acre)
         r["rent_wage"].append(rent_acre / max(self.wage, EPS) if rent_acre > 0 else np.nan)
         r["output_pc"].append(out / max(pop, 1.0))

@@ -250,7 +250,7 @@ _STRUCT = [
 CONST = {
     "quarters": 4, "subwindows": 2, "ha_per_acre": 0.4047, "acres_per_ha": 2.4711,
     "Q1": 0, "Q2": 1, "Q3": 2, "Q4": 3, "per_100": 100, "years_per_century": 100, "bisect_iter": 60,
-    "phi1": 0.6180339887, "phi2": 0.4142135624, "z90": 1.645, "life_table_age": 25,
+    "phi1": 0.6180339887, "phi2": 0.4142135624, "z90": 1.645, "life_table_age": 25, "female_share": 0.5,
     "poll_years": {29: 1.0, 31: 1.0, 32: 3.0}, "plough_quarters": 2, "abort_floor": 0.5,
     "h7_mult": 1.8, "kg_per_t": 1000, "days_per_year": 365, "tiny": 1e-3, "eps": 1e-12, "n_hh_default": 2000, "years_default": 600, "ledger_tol": 1e-9, "h8_window": 11, "min_obs": 5, "ci_lo": 2.5, "ci_hi": 97.5, "z95": 1.96, "z80": 0.8416, "h3_year": 300, "h6_tol": 0.08, "h7_years": 100,
     "h8_small": 0.1, "h11_years": 250, "h11_en": 2.0, "h11_fr": 1.5, "cyc_window": 25, "cyc_gap": 100, "hash_len": 16, "mde_base_rate": 0.05, "struct_sens": 0.1, "sobol_seeds": 3,

@@ -23,9 +23,9 @@ POP_CATEGORIES = ("serf", "customary", "free", "leaseholder", "landless")
 CAT_SERF, CAT_CUSTOMARY, CAT_FREE, CAT_LEASE, CAT_LANDLESS = range(len(POP_CATEGORIES))
 
 _HH_INT = ("adults", "children", "cands", "celibs", "formed", "home", "rule", "hungry_years", "bound_until", "cat",
-           "fec_until", "prolet", "lord")
+           "fec_until", "prolet", "lord", "cands_f", "serv", "serv_f")
 _HH_FLOAT = ("grain", "cloth", "oxen", "sheep", "arrears", "kappa", "sigma", "dcash", "chi", "cover",
-             "wage_days", "work_avail", "income", "obligations", "wool", "owed_ua", "owed_rent", "dues_paid", "debt", "credit", "yinc", "ywage")
+             "wage_days", "work_avail", "income", "obligations", "wool", "owed_ua", "owed_rent", "dues_paid", "debt", "credit", "yinc", "ywage", "serv_in")
 
 
 class Households:
