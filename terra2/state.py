@@ -31,13 +31,15 @@ _HH_FLOAT = ("grain", "cloth", "oxen", "sheep", "arrears", "kappa", "sigma", "dc
 class Households:
     """Growable structure-of-arrays. Index i is stable until ``compact`` is called."""
 
-    def __init__(self, cap: int):
+    def __init__(self, cap: int, cage_w: int):
         self.n = 0
         self.alive = np.zeros(cap, dtype=bool)
         for f in _HH_INT:
             setattr(self, f, np.zeros(cap, dtype=np.int64))
         for f in _HH_FLOAT:
             setattr(self, f, np.zeros(cap))
+        # D-22: candidates by single year of age, column a = age cand_entry_age + a; cands is the row total
+        self.cage = np.zeros((cap, cage_w), dtype=np.int64)
 
     @property
     def cap(self):
@@ -51,6 +53,9 @@ class Households:
             b = np.zeros(new, dtype=a.dtype)
             b[:old] = a
             setattr(self, f, b)
+        c = np.zeros((new, self.cage.shape[1]), dtype=np.int64)
+        c[:old] = self.cage
+        self.cage = c
 
     def ensure(self, cap: int):
         if cap > self.cap:
@@ -62,6 +67,7 @@ class Households:
         idx = np.arange(self.n, self.n + k)
         for f in ("alive",) + _HH_INT + _HH_FLOAT:
             getattr(self, f)[idx] = 0
+        self.cage[idx] = 0
         self.alive[idx] = True
         self.n += k
         return idx
@@ -79,6 +85,8 @@ class Households:
             a = getattr(self, f)
             a[: keep.size] = a[keep]
             a[keep.size: self.n] = 0
+        self.cage[: keep.size] = self.cage[keep]
+        self.cage[keep.size: self.n] = 0
         self.n = keep.size
         return remap
 
@@ -134,7 +142,7 @@ class Lords:
 
 
 def rng_streams(seed: int, names=("demography", "weather", "plague", "market", "allocation", "behaviour",
-                                  "init", "enclosure")):
+                                  "init", "enclosure", "cand_ages")):
     """Independent random streams (spec §1.1); common random numbers across arms use the same seed."""
     ss = np.random.SeedSequence(seed)
     return {n: np.random.default_rng(s) for n, s in zip(names, ss.spawn(len(names)))}

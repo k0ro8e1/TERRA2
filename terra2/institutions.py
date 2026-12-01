@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from . import candidates as CA
+
 from .register import CONST
 from . import credit
 from .state import (NO_HOLDER, USE_ARABLE, USE_PASTURE, USE_WASTE, ST_SERF, ST_CUSTOMARY, ST_FREE, ST_DEMESNE,
@@ -194,7 +196,7 @@ def _niche_supply(m, alive, h_ready):
     sub = _subdividers(m, alive)
     hold = P.holder >= 0
     mean_plot = float(P.area[hold].mean()) if hold.any() else 0.0
-    sub_flow = float((np.minimum(1.0, H.cands[alive] * h_ready) * sub).sum()) * _partible(m) \
+    sub_flow = float((np.minimum(1.0, CA.ready(m, alive) * h_ready) * sub).sum()) * _partible(m) \
         * min(1.0, mean_plot / unit)
     return vac + sub_flow
 
@@ -207,11 +209,11 @@ def formation(m, alive):
     niches are plentiful, late (and more celibacy, through the competing hazard) where they are scarce.
     marr_age_peasant is no longer an input to this channel; it is a check on the emergent pre-plague age."""
     H, p, rng = m.H, m.p, m.rng["demography"]
-    c = H.cands[alive]
+    c = CA.ready(m, alive)   # D-22: only candidates of marriageable age (>= marr_min_age) seek a niche
     holder = m.held_area[alive] > 0 if hasattr(m, "held_area") else np.ones(alive.size, bool)
-    h_bp = 1.0 / (p.marr_age_peasant - p.cand_entry_age)
-    h_ready = 1.0 / (p.marr_age_ready - p.cand_entry_age)
-    h_bw = 1.0 / (p.marr_age_prolet - p.cand_entry_age)
+    h_bp = 1.0 / (p.marr_age_peasant - p.marr_min_age)
+    h_ready = 1.0 / (p.marr_age_ready - p.marr_min_age)   # D-22: readiness counts from the marriageable age
+    h_bw = 1.0 / (p.marr_age_prolet - p.marr_min_age)
     # anyone, holder's child or labourer's, can take up a niche when one opens
     demand = max(float(c.sum()) * h_ready, EPS)
     avail = min(1.0, _niche_supply(m, alive, h_ready) / demand)
@@ -224,36 +226,64 @@ def formation(m, alive):
     base = np.where(holder, h_bp, h_bw)
     hc = base * cel / (1.0 - cel)
     ht = hn + hw + hc
-    pe = 1.0 - np.exp(-ht)
-    k = rng.binomial(c, pe)
-    kn = rng.binomial(k, np.where(ht > 0, hn / np.maximum(ht, EPS), 0.0))
-    kw = rng.binomial(k - kn, np.where(hw + hc > 0, hw / np.maximum(hw + hc, EPS), 0.0))
+    # D-22: candidates have real ages; each age cell faces the household's hazards, and a couple's marriage age
+    # is the partners' actual mean age (no longer 1/hazard, which could exceed a lifetime). No one marries below
+    # marr_min_age. A niche (a holding to set up on) needs means built up over the years since the marriageable
+    # age (service wages, portions), so among ready candidates the niche hazard rises with years waited:
+    # weight (years since marr_min_age + 1), normalised over the region's ready pool so that the number of
+    # niche marriages is still set by the niches that open. The wage channel needs no stock and stays flat.
+    cg = H.cage[alive]
+    W = cg.shape[1]
+    a0 = CA.min_col(p)
+    gate = (np.arange(W) >= a0).astype(float)
+    f = gate.copy()
+    if m.cfg.seniority:
+        yrs = np.maximum(np.arange(W) - a0 + 1.0, 0.0) * gate
+        pool = cg.sum(0) * gate
+        mean_w = float((yrs * pool).sum() / pool.sum()) if pool.sum() > 0 else 1.0
+        f = yrs / max(mean_w, EPS)
+    hn_c = hn[:, None] * f[None, :]
+    hw_c = hw[:, None] * gate[None, :]
+    hc_c = hc[:, None] * gate[None, :]
+    ht_c = hn_c + hw_c + hc_c
+    pe_c = 1.0 - np.exp(-ht_c)
+    k2 = rng.binomial(cg, pe_c)
+    sn = np.where(ht_c > 0, hn_c / np.maximum(ht_c, EPS), 0.0)
+    sw = np.where(hw_c + hc_c > 0, hw_c / np.maximum(hw_c + hc_c, EPS), 0.0)
+    kn2 = rng.binomial(k2, sn)
+    kw2 = rng.binomial(k2 - kn2, sw)
+    k, kn, kw = k2.sum(1), kn2.sum(1), kw2.sum(1)
     kc = k - kn - kw
     m.form_stats = (float(kn.sum()), float(kw.sum()), float(kc.sum()))
     m.marr_age_obs = [np.nan, np.nan]
+    H.cage[alive] = cg - k2
     H.cands[alive] -= k
     H.celibs[alive] += kc
     new_ids = []
-    for ks, hz, prolet in ((kn, hn, False), (kw, hw, True)):
-        tot = int(ks.sum())
-        pairs = tot // 2
-        if tot % 2:   # the unpaired candidate stays a candidate
-            j = rng.choice(np.flatnonzero(ks > 0))
-            ks[j] -= 1
-            H.cands[alive[j]] += 1
+    for ks2, prolet in ((kn2, False), (kw2, True)):
+        rows, cols = np.nonzero(ks2)
+        reps = ks2[rows, cols]
+        donors = np.repeat(alive[rows], reps)
+        acol = np.repeat(cols, reps)
+        if donors.size == 0:
+            continue
+        perm = rng.permutation(donors.size)
+        donors, acol = donors[perm], acol[perm]
+        if donors.size % 2:   # the unpaired candidate stays a candidate, at its age
+            H.cage[donors[-1], acol[-1]] += 1
+            H.cands[donors[-1]] += 1
+            donors, acol = donors[:-1], acol[:-1]
+        pairs = donors.size // 2
         if pairs == 0:
             continue
-        donors = np.repeat(alive, ks)
-        rng.shuffle(donors)
-        parents = donors[::2][:pairs]
+        parents = donors[::2]
         cats = H.cat[donors]
         for c_from, cnt in zip(*np.unique(cats, return_counts=True)):
             m.L.population.moves[(POP_CATEGORIES[c_from], POP_CATEGORIES[CAT_LANDLESS])] += cnt
         ids = H.add(pairs)
         H.adults[ids] = 2
         H.formed[ids] = m.year
-        h_par = ht[np.searchsorted(alive, parents)]   # expected wait follows the total (competing) hazard
-        age = p.cand_entry_age + 1.0 / np.maximum(h_par, EPS)
+        age = p.cand_entry_age + 0.5 * (acol[::2] + acol[1::2])
         m.marr_age_obs[int(prolet)] = float(age.mean())
         if not prolet:
             m.marr_age_run = float(age.mean())
@@ -334,6 +364,7 @@ def _merge(m, a, b):
     H, P = m.H, m.P
     for f in ("children", "cands", "celibs"):
         getattr(H, f)[a] += getattr(H, f)[b]
+    CA.merge(H, a, b)
     for f in _MERGE_STOCKS:
         getattr(H, f)[a] += getattr(H, f)[b]
     pers_b = H.adults[b] + H.children[b] + H.cands[b] + H.celibs[b]
@@ -375,7 +406,7 @@ def remarriage(m):
     if k == 0:
         return
     donors = rng.choice(np.repeat(pool, H.cands[pool]), k, replace=False)
-    np.subtract.at(H.cands, donors, 1)
+    CA.take_random(H, donors, rng, CA.min_col(p))   # D-22
     wed = rest[:k]
     H.adults[wed] = 2
     for c_from, c_to in zip(H.cat[donors], H.cat[wed]):
@@ -395,11 +426,13 @@ def succession(m):
     take_e = np.where(take_c == 0, np.minimum(1, ce), 0)
     take_k = np.where((take_c == 0) & (take_e == 0), np.minimum(1, ch), 0)
     H.adults[gone] = take_c + take_e + take_k
-    H.cands[gone] -= take_c
+    took = CA.take_k(H, gone, take_c, rng, CA.min_col(p))   # D-22: the heirs' actual ages (also lowers cands)
     H.celibs[gone] -= take_e
     H.children[gone] -= take_k
     H.formed[gone] = m.year
-    H.fec_until[gone] = np.where(take_c == 2, m.year + int(p.fecund_end_age - marr_age_now(m)), m.year)
+    heir_age = np.array([p.cand_entry_age + t.mean() if t.size == 2 else marr_age_now(m) for t in took])
+    H.fec_until[gone] = np.where(take_c == 2, m.year + np.maximum(0, np.rint(p.fecund_end_age - heir_age))
+                                 .astype(np.int64), m.year)
     # a single heir marries a candidate from another household when one is available
     single = gone[(H.adults[gone] == 1) & (take_k == 0)]
     if single.size:
@@ -407,10 +440,10 @@ def succession(m):
         if pool.size:
             k = min(single.size, int(H.cands[pool].sum()))
             donors = rng.choice(np.repeat(pool, H.cands[pool]), k, replace=False)
-            np.subtract.at(H.cands, donors, 1)
+            sp = CA.age_of(p, CA.take_random(H, donors, rng, CA.min_col(p)))   # D-22: the spouse's actual age
             wed = single[:k]
             H.adults[wed] = 2
-            H.fec_until[wed] = m.year + int(p.fecund_end_age - marr_age_now(m))
+            H.fec_until[wed] = m.year + np.maximum(0, np.rint(p.fecund_end_age - sp)).astype(np.int64)
             for c_from, c_to in zip(H.cat[donors], H.cat[wed]):
                 m.L.population.moves[(POP_CATEGORIES[c_from], POP_CATEGORIES[c_to])] += 1
     ext = gone[H.adults[gone] == 0]
@@ -444,9 +477,9 @@ def succession(m):
         return
     ids = H.add(split.size)
     H.adults[ids] = 2
-    H.cands[split] -= 2
+    sa = np.array([CA.age_of(p, t).mean() for t in CA.take_k(H, split, np.full(split.size, 2), rng, CA.min_col(p))])   # D-22
     H.formed[ids] = m.year
-    H.fec_until[ids] = m.year + int(p.fecund_end_age - marr_age_now(m))
+    H.fec_until[ids] = m.year + np.maximum(0, np.rint(p.fecund_end_age - sa)).astype(np.int64)
     H.home[ids], H.lord[ids], H.cat[ids] = H.home[split], H.lord[split], H.cat[split]
     H.cover[ids] = 1.0
     for par, child in zip(split, ids):

@@ -1,4 +1,6 @@
 """D-21 ported to audit-fixes: dues follow the lord's demand."""
+import numpy as np
+
 from terra2.model import Model, Config
 
 
@@ -13,3 +15,21 @@ def test_dues_do_not_exceed_lords_need():
     dues, need = m.Lr.dues_after, m.Lr.dues_need
     assert (dues <= need * (1.0 + m.p.dues_step) * (1.0 + 1e-6) + 1e-6).all() or dues.sum() == 0
     assert all(v <= 1e-9 for v in m.ledger_res.values())
+
+
+def test_candidate_ages_consistent_and_bounded():
+    """D-22: candidates carry real ages; row totals match, nobody marries below marr_min_age or after the end of
+    fecundity, and the emergent peasant marriage age is a real age inside the candidate span."""
+    from terra2 import candidates as CA
+    m = _run(years=60)
+    assert CA.check(m.H) == 0.0
+    a = m.series()["marr_age"]
+    a = a[np.isfinite(a)]
+    assert a.size and (a >= m.p.marr_min_age).all() and (a <= m.p.fecund_end_age).all()
+    assert all(v <= 1e-9 for v in m.ledger_res.values())
+
+
+def test_seniority_raises_marriage_age():
+    a = _run(years=80, seniority=True).series()["marr_age"]
+    b = _run(years=80, seniority=False).series()["marr_age"]
+    assert np.nanmean(a) > np.nanmean(b)

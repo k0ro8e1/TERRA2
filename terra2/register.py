@@ -376,6 +376,7 @@ _EV = [
     ("arrears_normal", "A3b", 0.06, 0.03, 0.10, "share of dues", "C", "SRC-D §4"),
     ("default_rate", "A3b", 0.02, 0.005, 0.05, "write-off share", "C", "SRC-D §4"),
     ("risk_free_rate", "A3b", 0.10, 0.05, 0.15, "per yr", "C", "Nicolussi-Köhler (Tirol 1287-1471) WP: risk-free loans assumed ≈10%, trade loans 20-28% (fn 39: Clark 1988, 2005; Bell/Brooks/Moore 2009); bounds argued"),
+    ("marr_min_age", "D1", 17.0, 16.0, 18.0, "yr (female)", "C", "D-22: youngest age at which marriage starts; English brides under 18 were few (Wrigley et al. 1997, family reconstitution; Hanawalt 1986: peasant marriage from the late teens); bounds argued, below marr_age_ready's lower bound"),
     ("marr_age_ready", "D1", 20.0, 19.0, 22.0, "yr (female)", "B", "age at marriage where land is abundant: colonial America ≈20 vs England 25-26 (Haines 1996; Wells 1992)"),
     ("status_weight_customary", "I22", 0.5, 0.3, 0.7, "", "C", "spec convention; no source"),
     ("c_court", "I22", 0.25, 0.05, 0.6, "prob.", "C", "SRC-D §7: qualitative only"),

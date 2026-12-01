@@ -22,6 +22,7 @@ from .state import (Households, Plots, Lords, rng_streams, NO_HOLDER,
                     CAT_SERF, CAT_CUSTOMARY, CAT_FREE, CAT_LEASE, CAT_LANDLESS, POP_CATEGORIES)
 from .ledgers import Ledgers
 from . import institutions as inst
+from . import candidates as CA
 from . import market as mkt
 from . import credit
 
@@ -61,6 +62,7 @@ class Config:
     ua_scale: float = 1.0          # UA-rescaling invariance check
     trade_valve: bool = False      # island-valves: outside grain/cloth market at t0 terms less transport
     demand_extraction: bool = True # D-21: dues follow the lord's demand (consumption + stock)
+    seniority: bool = True         # D-22: the niche hazard rises with years waited since the marriageable age
     migration_valve: bool = False  # island-valves: emigration of hungry landless, immigration to vacancies
     migration_mode: str = "both"   # island-split: "both", "out" (emigration only), "in" (immigration only)
     refill_uncap: bool = False     # refill-fix: niche availability above 1 raises the marriage hazard
@@ -193,7 +195,7 @@ class Model:
                 else:
                     is_dem[c] = True
         # households --------------------------------------------------------------------------
-        H = Households(int(nh * CONST["quarters"]))
+        H = Households(int(nh * CONST["quarters"]), cage_w=CA.width(p))
         idx = H.add(nh)
         H.adults[idx] = 2
         H.children[idx] = rng.poisson(p.init_children, nh)
@@ -203,6 +205,8 @@ class Model:
         H.kappa[idx] = 0.0
         H.fec_until[idx] = H.formed[idx] + int(p.fecund_end_age - p.marr_age_peasant)
         self.H = H
+        # D-22: initial candidates' ages from their own stream, so the other start-up draws are unchanged
+        CA.init_ages(self, idx, self.rng["cand_ages"])
         P.holder[:] = holder_of
         if self.lords_on:
             serf_share = self._corner("labour_service")
@@ -954,13 +958,20 @@ class Model:
             return k
 
         kill(H.children, m_child)
-        kill(H.cands, h_y)
+        kc_ = CA.kill(H, alive, 1.0 - (1.0 - h_y) * (1.0 - fam) * (1.0 - plague), rng)   # D-22: by age
+        np.add.at(dc, cat, kc_)
+        _tot = np.maximum(h_y + fam + plague, EPS)
+        self.dstats["base"] += float((kc_ * h_y / _tot).sum())
+        self.dstats["famine"] += float((kc_ * fam / _tot).sum())
+        self.dstats["plague"] += float((kc_ * plague / _tot).sum())
         kill(H.celibs, np.where(old, h_o, h_y))
         kill(H.adults, np.where(old, h_o, h_y))
         # children come of age
         up = rng.binomial(H.children[alive], 1.0 / p.cand_entry_age)
         H.children[alive] -= up
-        H.cands[alive] += up
+        # D-22: candidates age a year (the unmarried at the end of fecundity become celibates), then entrants join
+        self.aged_out = float(CA.age_one_year(H, alive).sum())
+        CA.add_entrants(H, alive, up)
         self.births_by_cat, self.deaths_by_cat = bc, dc
         # household formation: niche channel (holders), wage channel (anyone), celibacy
         inst.formation(self, alive)
