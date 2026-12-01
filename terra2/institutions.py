@@ -394,7 +394,7 @@ def remarriage(m):
     wid = live[(H.adults[live] == 1) & (H.fec_until[live] > m.year)]
     if wid.size == 0:
         return
-    h = 1.0 / (p.marr_age_ready - p.cand_entry_age)
+    h = 1.0 / (p.marr_age_ready - p.marr_min_age)   # D-25 (3): the same readiness hazard as first marriages
     wid = rng.permutation(wid[rng.random(wid.size) < 1.0 - np.exp(-h)])
     npair = wid.size // 2
     if npair:
