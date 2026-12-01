@@ -267,3 +267,30 @@ demesne improvement. A draw at 0.40 was valued and started as 40% fallow but act
 
 **Note.** Region-wide, the yearly fallow share wobbles by about ±1–3% around 1/k, because plot indices do not split
 evenly across the k groups. Over a cycle it is exact.
+
+## D-25 Ages and realised quantities, consistently (branch `af-2`; pre-decision state is `af-ld-fallow`)
+A code read after D-24 found the same kind of fault in several places: a quantity assumed from a parameter, or a
+fixed age, where the model has its own realised value. One commit each:
+1. **Children carry real ages** (`H.chage`, 0 to `cand_entry_age` − 1). They are born at 0 and die at `m_child` a
+   year. On reaching 15 they leave childhood, as candidates or vocational celibates. Before, each child left at a
+   1/15 hazard: 28% would have entered the adult pool before age 5 and 26% stayed children past 20, while the
+   child-mortality calibration assumed exactly 15 years. An orphaned household is headed by the eldest child.
+2. **Age-specific marital fertility.** Births per fecund couple-year follow the wife's age, which is
+   `fecund_end_age` minus the couple's remaining fertile years. The shape is the Coale–Trussell natural-fertility
+   n(a) for 20–24 to 35–39 (15–19 is set equal to 20–24, an assumption), held in `NATURAL_FERTILITY`. It is scaled so
+   that a marriage at `marr_age_peasant` yields `tfr_marital_peasant`, the age at which Levine's statistic is
+   defined. Before, a flat 4.75 ÷ 14 a year applied whatever the age at marriage. A marriage at 22 now completes
+   about 6.4 births, against 6.1 under the flat rule.
+3. **Remarriage readiness** is 1 ÷ (`marr_age_ready` − `marr_min_age`), the same as first marriages. It was
+   counted from 15.
+4. **The soil starts at the steady state of the manuring actually done.** Households manure only where the
+   discounted gain beats the carting cost (about 69% at the centre), and lords start without herds. A
+   fixed-point pass (`CONST soil_fixpoint_passes` 4) replaces the herds-at-target assumption. Before, arable
+   nitrogen fell about 10% during the burn-in; now it moves by +1–5%.
+5. **Threshing days per acre** follow the year's expected crop per cropped acre (about 14 bu at the centre). It was
+   middling land at a fixed saturation of 0.5 (8.5 bu).
+
+**Test note.** `test_N10_harvest_failure_tail` (yield lower the year after a forced failure, paired over seeds
+0–3) fails after items 2, 4 and 5, and passed after 1 and 3. Over 12 seeds the effect was −0.93 ± 0.47 bu/acre
+before D-25 and +0.40 ± 0.83 after item 2. It is a weak, seed-sensitive pattern. The test is left unchanged and
+reported, not loosened.
