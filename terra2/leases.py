@@ -21,7 +21,7 @@ def expected_plot_crop(m, plots):
     """Expected annual net crop (bu) of a plot: expected yield on its cropped share less seed."""
     p, P = m.p, m.P
     ymax = np.array([p.Y_max_q1, p.Y_max_q2, p.Y_max_q3])[P.quality[plots]]
-    crop_share = np.where(P.use[plots] == USE_ARABLE, 1.0 - p.fallow_share, 0.0)
+    crop_share = np.where(P.use[plots] == USE_ARABLE, 1.0 - p.fallow_real, 0.0)
     y = ymax * m.ysat(P.N[plots]) * p.peasant_yield_ratio * crop_share * P.area[plots]
     seed = p.seed_per_acre * crop_share * P.area[plots]
     # pasture plots: valued by the sheep they carry (wool sold as cloth input) at the cloth price
@@ -32,7 +32,7 @@ def expected_plot_crop(m, plots):
 
 def plot_labour(m, plots):
     p, P = m.p, m.P
-    crop_share = np.where(P.use[plots] == USE_ARABLE, 1.0 - p.fallow_share, 0.0)
+    crop_share = np.where(P.use[plots] == USE_ARABLE, 1.0 - p.fallow_real, 0.0)
     return p.total_days_acre * crop_share * P.area[plots]
 
 

@@ -254,3 +254,16 @@ is a type, not a race against marriage, so it is fixed on coming of age.
 The marriage-age checks and D-12's split of servants by sex (women in pasture and dairy, men in arable; on the
 `lord-demand` lineage) carry assumptions of the European Marriage Pattern literature. They are provisional and not
 binding. See `docs/THEORY_NOTES.md`.
+
+## D-24 Realised fallow share (branch `af-ld-fallow`; pre-decision state is `af-ld-celibacy`)
+**Problem.** The rotation must be a whole number of years: plot i rests when (i + year) mod k = 0, with
+k = round(1 ÷ `fallow_share`). So the share actually fallow is 1/k. For example, 0.30–0.39 give 1/3 and 0.40–0.50 give
+1/2. Every other reader still used the drawn parameter: the starting soil-nitrogen equilibrium, net yield per
+acre (niches, rents, plot values, lords' letting), manure benefit, soil-mining, niche seed, migrant endowments and
+demesne improvement. A draw at 0.40 was valued and started as 40% fallow but actually fallowed 50%.
+
+**Decision.** `p.fallow_k` and `p.fallow_real` = 1/k are computed once when the model is built. Every reader uses
+`fallow_real`; the drawn `fallow_share` only sets k. Test: over a full cycle the fallow share is exactly 1/k.
+
+**Note.** Region-wide, the yearly fallow share wobbles by about ±1–3% around 1/k, because plot indices do not split
+evenly across the k groups. Over a cycle it is exact.

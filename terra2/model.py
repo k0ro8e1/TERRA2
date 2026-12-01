@@ -89,6 +89,11 @@ class Model:
         vals = {n: p.value for n, p in self.R.params.items()}
         vals.update(cfg.overrides)
         self.p = SimpleNamespace(**vals)
+        # D-24: a rotation is a whole number of years, so the share actually fallow is 1/k with
+        # k = round(1/fallow_share). Every reader uses this realised share (fallow_real); the drawn
+        # parameter only sets k.
+        self.p.fallow_k = max(2, int(np.rint(1.0 / max(self.p.fallow_share, EPS))))
+        self.p.fallow_real = 1.0 / self.p.fallow_k
         self.rng = rng_streams(cfg.seed)
         self.lords_on = cfg.arm != "none"
         self.year = 0
@@ -304,7 +309,7 @@ class Model:
     def _soil_equilibrium(self):
         """Steady-state available N per quality class under the rotation, with herds at target."""
         p = self.p
-        f = p.fallow_share
+        f = p.fallow_real
         ox_per_acre = p.oxen_per_team / p.acres_per_team
         pasture_per_arable = (1.0 - p.arable_share) / max(p.arable_share, EPS)
         sheep_per_acre = max(pasture_per_arable - ox_per_acre * p.pasture_per_ox, 0.0) * p.sheep_per_acre
@@ -338,7 +343,7 @@ class Model:
     def _rotation(self):
         """Per arable plot: 0 fallow, 1 winter, 2 spring, for this year."""
         p, P, y = self.p, self.P, self.year
-        k = max(2, int(np.rint(1.0 / max(p.fallow_share, EPS))))
+        k = p.fallow_k
         i = np.arange(P.n)
         fal = ((i + y) % k) == 0
         u = (i * CONST["phi1"] + y * CONST["phi2"]) % 1.0

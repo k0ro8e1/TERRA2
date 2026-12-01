@@ -44,3 +44,15 @@ def test_celibates_aged_and_cohort_measure():
     nm = nm[np.isfinite(nm)]
     assert nm.size and ((nm >= 0) & (nm <= 1)).all()
     assert all(v <= 1e-9 for v in m.ledger_res.values())
+
+
+def test_realised_fallow_share_used():
+    """D-24: the rotation fallows 1/k of the arable, and every reader uses that realised share."""
+    m = Model(Config(arm="a", corner="en", n_hh=300, years=1, seed=5, overrides={"fallow_share": 0.40}))
+    assert m.p.fallow_k == 2 and m.p.fallow_real == 0.5
+    shares = []
+    for y in range(m.p.fallow_k):          # over a full cycle every arable plot rests once
+        m.year = y
+        rot = m._rotation()
+        shares.append(float((rot[rot >= 0] == 0).mean()))
+    assert abs(np.mean(shares) - m.p.fallow_real) < 1e-9

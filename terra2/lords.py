@@ -42,7 +42,7 @@ def init_lords(m):
     m.Lr.outlay = np.zeros(nl)
     ara = P.use == USE_ARABLE
     y_acre = float((I.ymax_of(m) * m.ysat(P.N) * p.peasant_yield_ratio)[ara].mean())
-    per_farm_acre = y_acre * (1.0 - p.fallow_share) * p.arable_share
+    per_farm_acre = y_acre * (1.0 - p.fallow_real) * p.arable_share
     dues_acre = m._corner("dues") * per_farm_acre * m.cfg.extraction_mult
     if m.cfg.equalise:
         dues_acre = (p.dues_share_en + p.dues_share_fr) * 0.5 * per_farm_acre * m.cfg.extraction_mult
@@ -550,7 +550,7 @@ def _lord_options(m):
     meanN = np.bincount(P.estate, P.N * (P.status == ST_DEMESNE), nl) / np.maximum(np.bincount(P.estate, P.status == ST_DEMESNE, nl), 1)
     dYdN = p.Y_max_q2 * p.K_N / (meanN + p.K_N) ** 2
     improve = np.where(hired_share > 0.5,
-                       p.improve_N * dYdN * dem_ara * (1.0 - p.fallow_share) * I.annuity(m, p.H_her) * rho
+                       p.improve_N * dYdN * dem_ara * (1.0 - p.fallow_real) * I.annuity(m, p.H_her) * rho
                        - rho * p.improve_cost_share * p.col_cost * dem_ara, -np.inf)
     # L-lease: demesne in hand whose expected rent beats in-hand net yield
     lease = np.full(nl, -np.inf)

@@ -31,7 +31,7 @@ def h_star(m):
     p, P = m.p, m.P
     ara = P.use == USE_ARABLE
     y = float((ymax_of(m) * m.ysat(P.N) * p.peasant_yield_ratio)[ara].mean()) if ara.any() else 0.0
-    net_acre = max((y - p.seed_per_acre) * (1.0 - p.fallow_share) * p.arable_share, EPS)
+    net_acre = max((y - p.seed_per_acre) * (1.0 - p.fallow_real) * p.arable_share, EPS)
     family = (2 + p.child_ae * p.init_children) * p.basket_grain
     return family / net_acre
 
@@ -76,7 +76,7 @@ def manure_effort(m):
     w_shadow = m.pc / m.pg / p.second_good_labour
     manN = H.oxen * p.manure_N_ox + H.sheep * p.manure_N_sheep
     per_ha = np.where(m.A_ara > 0, manN / np.maximum(m.A_ara / A2H, EPS), 0.0)
-    gain_plot = np.where(hold & ara, per_ha[hi] * dYdN * P.area * (1.0 - p.fallow_share) * ann, 0.0)
+    gain_plot = np.where(hold & ara, per_ha[hi] * dYdN * P.area * (1.0 - p.fallow_real) * ann, 0.0)
     benefit = np.bincount(hi, gain_plot, n)
     cost = p.c_m * (H.oxen * p.manure_t_ox + H.sheep * p.manure_t_sheep) * w_shadow
     effort = (benefit >= cost).astype(float)
@@ -294,7 +294,7 @@ def formation(m, alive):
         H.cat[ids] = CAT_LANDLESS
         H.cover[ids] = 1.0
         H.rule[ids] = RULE_SUB
-        seed_niche = 0.0 if prolet else p.seed_per_acre * h_star(m) * p.arable_share * (1.0 - p.fallow_share)
+        seed_niche = 0.0 if prolet else p.seed_per_acre * h_star(m) * p.arable_share * (1.0 - p.fallow_real)
         # a parent endowing several couples in one year shares its grain between them
         npar = np.bincount(parents, minlength=H.cap)[parents]
         dowry = np.minimum(np.maximum(H.grain[parents], 0.0) * 0.5 / npar,
@@ -346,7 +346,7 @@ def migration(m):
         H.cat[ids] = CAT_LANDLESS
         H.cover[ids] = 1.0
         H.rule[ids] = RULE_SUB
-        endow = p.immig_endow * (p.basket_grain * 2 + p.seed_per_acre * h_star(m) * p.arable_share * (1.0 - p.fallow_share))
+        endow = p.immig_endow * (p.basket_grain * 2 + p.seed_per_acre * h_star(m) * p.arable_share * (1.0 - p.fallow_real))
         H.grain[ids] = endow
         m.flow["grain_in"] += endow * k
         v = mig.setdefault(POP_CATEGORIES[CAT_LANDLESS], [0.0, 0.0])
