@@ -110,8 +110,10 @@ def test_real_dues_erode_under_inflation():
     assert hi["dues_real_acre"][-10:].mean() < lo["dues_real_acre"][-10:].mean()
 
 
-def test_withholding_and_flight_logged(armL):
-    s = armL.series()
+def test_withholding_and_flight_logged():
+    # D-21: with dues following demand, lords levy only when short, so withholding may not occur in a
+    # given run; the withholding mechanism itself is tested with fixed (non-demand) dues
+    s = run("L", demand_extraction=False).series()
     assert s["withholds"].sum() > 0 and s["flights"].sum() > 0
 
 

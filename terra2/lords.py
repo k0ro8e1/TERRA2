@@ -193,6 +193,9 @@ def annual(m):
     rng = m.rng["behaviour"]
     m.counters.setdefault("sales", 0)
     update_obligations(m)
+    if m.cfg.demand_extraction:
+        _demand_extraction(m)
+        update_obligations(m)
     _write_off_default(m)
     lost = _exits(m) + _flight(m)
     _binding(m, lost)
@@ -217,6 +220,47 @@ def annual(m):
         I.allocate_vacant_customary(m)
     _update_chi_l(m)
     _political_accumulation(m)
+
+
+def _lord_income_parts(m):
+    """Per lord, last year's income other than dues, in grain: demesne net (harvest less next seed and last
+    year's wage bill), rents, tithe; and dues (money dues at the current price plus labour services)."""
+    P, p = m.P, m.p
+    nl = m.n_lords
+    seed = (m.D_win + m.D_spr) * p.seed_per_acre
+    wages = m.Lr.wage_last if m.Lr.wage_last is not None else np.zeros(nl)
+    demesne = np.maximum(m.Lr.harvest - seed - wages, 0.0)
+    other = demesne + m.Lr.rent_in + getattr(m.Lr, "tithe_in", np.zeros(nl))
+    nominal = max(m.pg * m.P_level, EPS)
+    ten = (P.holder >= 0) & ((P.status == ST_SERF) | (P.status == ST_CUSTOMARY))
+    dues = np.bincount(P.estate, (P.dues_ua / nominal + P.dues_lab * m.wage) * ten, nl)
+    return other, dues, ten
+
+
+def _demand_extraction(m):
+    """D-21: extraction follows the lord's demand. A lord wants its consumption (`demand_c`, its household's
+    customary level of living, fixed in grain at its starting income) plus a stock (the operating reserve: a
+    year's upkeep, demesne seed and wage bill). Dues are what that demand needs beyond its other income (demesne,
+    rents, tithe), split over its tenants by acreage:
+    * if dues exceed the need, they are remitted at once (a lord does not take what it would only store);
+    * if they fall short, the lord may levy (L-levy, which is now only of value when there is a need), against
+      custom and resistance as before.
+    The sourced dues share (dues_share_*) sets the starting level only; afterwards extraction is emergent."""
+    from .market import lord_reserve
+    p, P = m.p, m.P
+    other, dues, ten = _lord_income_parts(m)
+    if not hasattr(m.Lr, "demand_c"):
+        m.Lr.demand_c = other + dues                         # the customary level of living, set at the start
+    gap = np.maximum(lord_reserve(m) - m.Lr.grain, 0.0)
+    need = np.maximum(m.Lr.demand_c + gap - other, 0.0)
+    m.Lr.dues_need = need
+    over = dues > need * (1.0 + p.dues_step)
+    f = np.where(over & (dues > 0), need / np.maximum(dues, EPS), 1.0)
+    sel = ten & over[P.estate]
+    P.dues_ua[sel] *= f[P.estate[sel]]
+    P.dues_lab[sel] *= f[P.estate[sel]]
+    m.counters["remissions"] = m.counters.get("remissions", 0) + int(over.sum())
+    m.Lr.dues_after = dues * f
 
 
 def _write_off_default(m):
@@ -470,6 +514,10 @@ def _lord_options(m):
     stay = tenant_mask & (after <= alt * P.area)
     stay_share = np.bincount(P.estate, stay, nl) / np.maximum(tenants, 1)
     levy = p.dues_step * ua * ok_share * stay_share * (1.0 - m.S_v * (1.0 - pe))
+    if m.cfg.demand_extraction:
+        # D-21: a levy is only worth making to meet a need the lord's other income does not cover
+        _, dues_now, _ = _lord_income_parts(m)
+        levy = np.where(getattr(Lr, "dues_need", np.full(nl, np.inf)) > dues_now, levy, -np.inf)
     # L-col: a block of frontier plots settled on customary tenure
     front = np.flatnonzero(P.use == USE_WASTE)
     k = int(p.col_block)
@@ -512,6 +560,16 @@ def _lord_options(m):
             exp_r = (rent_acre * P.area[dem]) if rent_acre > 0 else p.phi * LS.expected_plot_crop(m, dem)
             inhand = LS.expected_plot_crop(m, dem) - LS.plot_labour(m, dem) * m.wage * hired_share[P.estate[dem]]
             gain = exp_r - inhand
+            if m.cfg.demand_extraction and hasattr(Lr, "demand_c"):
+                # D-21: a lord whose income already exceeds its demand does not need the demesne's extra profit;
+                # it lets demesne whose rent covers in-hand net less the lord's surplus share (running a demesne
+                # through bailiffs and hired hands is only worth it while the income is needed)
+                other, dues_now, _ = _lord_income_parts(m)
+                from .market import lord_reserve
+                need_tot = Lr.demand_c + np.maximum(lord_reserve(m) - Lr.grain, 0.0)
+                inc = other + dues_now
+                slack = np.clip((inc - need_tot) / np.maximum(inc, EPS), 0.0, 1.0)
+                gain = gain + slack[P.estate[dem]] * np.maximum(inhand, 0.0)
             g = np.full(nl, -np.inf)
             np.maximum.at(g, P.estate[dem], gain)
             lease = g
