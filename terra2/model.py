@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .register import CONST, build_stage1a
+from .register import NATURAL_FERTILITY, CONST, build_stage1a
 from .state import (Households, Plots, Lords, rng_streams, NO_HOLDER,
                     USE_ARABLE, USE_PASTURE, USE_WASTE,
                     ST_SERF, ST_CUSTOMARY, ST_FREE, ST_DEMESNE, ST_LEASE_NEG, ST_LEASE_COMP, ST_VACANT,
@@ -326,6 +326,21 @@ class Model:
 
         nq = ymax.size
         return _bisect(g, np.zeros(nq), np.full(nq, inputs / max(loss, EPS) + K), CONST["bisect_iter"])
+
+    def _fert_by_age(self, age):
+        """D-25 (2): births per fecund couple-year at the wife's age (scalar or array)."""
+        if not hasattr(self, "_fert_scale"):
+            p = self.p
+            ages = np.arange(int(p.marr_age_peasant), int(p.fecund_end_age))
+            self._fert_scale = p.tfr_marital_peasant / float(self._nf_shape(ages).sum())
+        return self._fert_scale * self._nf_shape(age)
+
+    def _nf_shape(self, age):
+        keys = np.array(sorted(NATURAL_FERTILITY))
+        vals = np.array([NATURAL_FERTILITY[k] for k in keys])
+        a = np.asarray(age, float)
+        i = np.clip(np.searchsorted(keys, a, side="right") - 1, 0, keys.size - 1)
+        return np.where((a >= keys[0]) & (a < self.p.fecund_end_age), vals[i], 0.0)
 
     def _p_bad(self):
         p = self.p
@@ -925,9 +940,11 @@ class Model:
         dc = np.zeros(len(POP_CATEGORIES))
         cat = H.cat[alive]
         # births to fecund couples
-        fert = p.tfr_marital_peasant / (p.fecund_end_age - p.marr_age_peasant)
+        # D-25 (2): fertility by the wife's age (fecund_end_age minus her remaining fertile years), on the natural
+        # fertility shape scaled to Levine's completed marital fertility for a marriage at his age
         fecund = (H.adults[alive] == 2) & (H.fec_until[alive] > y)
-        b = rng.poisson(fert * fecund)
+        wife_age = p.fecund_end_age - (H.fec_until[alive] - y)
+        b = rng.poisson(self._fert_by_age(wife_age) * fecund)
         inf_d = rng.binomial(b, p.infant_mort)
         CA.add_births(H, alive, b - inf_d)   # D-25 (1): born at age 0
         np.add.at(bc, cat, b)

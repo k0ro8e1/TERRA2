@@ -247,6 +247,12 @@ _STRUCT = [
     ("hunger_sell_years", "I9", 2.0, "yr", False, "consecutive hungry years before a free holder sells a plot"),
 ]
 # Unit conversions and calendar facts. These are not parameters: they are never swept or calibrated.
+# D-25 (2): shape of marital fertility by age (natural fertility, Coale and Trussell 1974 standard n(a) for 20-24 ...
+# 35-39; 15-19 taken equal to 20-24, an assumption). Only the shape is used: the level is scaled so that a marriage at
+# Levine's age (marr_age_peasant) to fecund_end_age yields tfr_marital_peasant, the age at which his statistic is
+# defined.
+NATURAL_FERTILITY = {15: 0.460, 20: 0.460, 25: 0.431, 30: 0.396, 35: 0.321}
+
 CONST = {
     "quarters": 4, "subwindows": 2, "ha_per_acre": 0.4047, "acres_per_ha": 2.4711,
     "Q1": 0, "Q2": 1, "Q3": 2, "Q4": 3, "per_100": 100, "years_per_century": 100, "bisect_iter": 60,

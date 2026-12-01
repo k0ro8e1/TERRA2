@@ -64,3 +64,13 @@ def test_children_have_ages_and_leave_at_entry_age():
     m = _run(years=40)
     assert CA.check(m.H) == 0.0
     assert m.H.chage.shape[1] == int(m.p.cand_entry_age)
+
+
+def test_age_specific_fertility_matches_levine_at_his_age():
+    """D-25 (2): completed marital fertility for a marriage at marr_age_peasant equals tfr_marital_peasant, and
+    rates fall with age."""
+    m = Model(Config(arm="a", corner="en", n_hh=200, years=1, seed=0))
+    p = m.p
+    tot = sum(float(m._fert_by_age(a)) for a in range(int(p.marr_age_peasant), int(p.fecund_end_age)))
+    assert abs(tot - p.tfr_marital_peasant) < 1e-9
+    assert m._fert_by_age(22) > m._fert_by_age(37) > 0 and m._fert_by_age(p.fecund_end_age) == 0
