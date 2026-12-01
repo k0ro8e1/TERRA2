@@ -150,6 +150,8 @@ def merge(H, a, b):
     H.cage[b] = 0
     H.celage[a] += H.celage[b]
     H.celage[b] = 0
+    H.chage[a] += H.chage[b]
+    H.chage[b] = 0
 
 
 def check(H) -> float:
@@ -159,4 +161,56 @@ def check(H) -> float:
         return 0.0
     return float(max(np.abs(H.cage[live].sum(1) - H.cands[live]).max(),
                      np.abs(H.celage[live].sum(1) - H.celibs[live]).max(), (H.celage[live] < 0).sum(),
-                     (H.cage[live] < 0).sum()))
+                     (H.cage[live] < 0).sum(), np.abs(H.chage[live].sum(1) - H.children[live]).max(),
+                     (H.chage[live] < 0).sum()))
+
+
+# ---------------------------------------------------------------------------------------------------------
+# D-25 (1): children with real ages. They are born at age 0, die at m_child a year, and become candidates (or
+# vocational celibates) on reaching cand_entry_age, so every child spends exactly that many years as a child,
+# as the child mortality calibration assumes.
+
+def child_width(p) -> int:
+    return int(round(p.cand_entry_age))
+
+
+def init_child_ages(H, idx, rng):
+    """Initial children spread evenly over ages 0 to cand_entry_age - 1."""
+    w = H.chage.shape[1]
+    rows = np.repeat(idx, H.children[idx])
+    np.add.at(H.chage, (rows, rng.integers(0, w, rows.size)), 1)
+
+
+def add_births(H, ids, k):
+    H.chage[ids, 0] += k
+    H.children[ids] += k
+
+
+def kill_children(H, alive, pr, rng):
+    c = H.chage[alive]
+    pr = np.broadcast_to(np.clip(np.asarray(pr, float), 0.0, 1.0), (c.shape[0],))
+    k = rng.binomial(c, pr[:, None] * np.ones((1, c.shape[1])))
+    H.chage[alive] = c - k
+    tot = k.sum(1)
+    H.children[alive] -= tot
+    return tot
+
+
+def age_children(H, alive):
+    """Children age a year; those reaching cand_entry_age leave childhood. Returns their number."""
+    c = H.chage[alive]
+    out = c[:, -1].copy()
+    c[:, 1:] = c[:, :-1].copy()
+    c[:, 0] = 0
+    H.chage[alive] = c
+    H.children[alive] -= out
+    return out
+
+
+def take_eldest_child(H, hh):
+    """The eldest child of each household in hh becomes its head."""
+    for h in hh:
+        row = H.chage[h]
+        a = int(np.flatnonzero(row)[-1])
+        row[a] -= 1
+    np.subtract.at(H.children, hh, 1)

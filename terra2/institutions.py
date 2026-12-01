@@ -428,7 +428,7 @@ def succession(m):
     H.adults[gone] = take_c + take_e + take_k
     took = CA.take_k(H, gone, take_c, rng, CA.min_col(p))   # D-22: the heirs' actual ages (also lowers cands)
     CA.take_celib(H, gone[take_e > 0], rng)   # D-23
-    H.children[gone] -= take_k
+    CA.take_eldest_child(H, gone[take_k > 0])   # D-25 (1): the eldest child heads the household
     H.formed[gone] = m.year
     heir_age = np.array([p.cand_entry_age + t.mean() if t.size == 2 else marr_age_now(m) for t in took])
     H.fec_until[gone] = np.where(take_c == 2, m.year + np.maximum(0, np.rint(p.fecund_end_age - heir_age))

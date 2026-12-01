@@ -56,3 +56,11 @@ def test_realised_fallow_share_used():
         rot = m._rotation()
         shares.append(float((rot[rot >= 0] == 0).mean()))
     assert abs(np.mean(shares) - m.p.fallow_real) < 1e-9
+
+
+def test_children_have_ages_and_leave_at_entry_age():
+    """D-25 (1): children carry ages, row totals match, and none is older than cand_entry_age - 1."""
+    from terra2 import candidates as CA
+    m = _run(years=40)
+    assert CA.check(m.H) == 0.0
+    assert m.H.chage.shape[1] == int(m.p.cand_entry_age)

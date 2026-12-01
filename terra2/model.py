@@ -200,7 +200,8 @@ class Model:
                 else:
                     is_dem[c] = True
         # households --------------------------------------------------------------------------
-        H = Households(int(nh * CONST["quarters"]), cage_w=CA.width(p), celage_w=CA.celib_width(p))
+        H = Households(int(nh * CONST["quarters"]), cage_w=CA.width(p), celage_w=CA.celib_width(p),
+                       chage_w=CA.child_width(p))
         idx = H.add(nh)
         H.adults[idx] = 2
         H.children[idx] = rng.poisson(p.init_children, nh)
@@ -212,6 +213,7 @@ class Model:
         self.H = H
         # D-22: initial candidates' ages from their own stream, so the other start-up draws are unchanged
         CA.init_ages(self, idx, self.rng["cand_ages"])
+        CA.init_child_ages(H, idx, self.rng["cand_ages"])   # D-25 (1)
         P.holder[:] = holder_of
         if self.lords_on:
             serf_share = self._corner("labour_service")
@@ -927,7 +929,7 @@ class Model:
         fecund = (H.adults[alive] == 2) & (H.fec_until[alive] > y)
         b = rng.poisson(fert * fecund)
         inf_d = rng.binomial(b, p.infant_mort)
-        H.children[alive] += b - inf_d
+        CA.add_births(H, alive, b - inf_d)   # D-25 (1): born at age 0
         np.add.at(bc, cat, b)
         np.add.at(dc, cat, inf_d)
         # mortality: background, famine, plague
@@ -962,7 +964,12 @@ class Model:
             self.dstats["plague"] += float((k * plague / tot).sum())
             return k
 
-        kill(H.children, m_child)
+        k_ch = CA.kill_children(H, alive, 1.0 - (1.0 - m_child) * (1.0 - fam) * (1.0 - plague), rng)   # D-25 (1)
+        np.add.at(dc, cat, k_ch)
+        _tot = np.maximum(m_child + fam + plague, EPS)
+        self.dstats["base"] += float((k_ch * m_child / _tot).sum())
+        self.dstats["famine"] += float((k_ch * fam / _tot).sum())
+        self.dstats["plague"] += float((k_ch * plague / _tot).sum())
         kc_ = CA.kill(H, alive, 1.0 - (1.0 - h_y) * (1.0 - fam) * (1.0 - plague), rng)   # D-22: by age
         np.add.at(dc, cat, kc_)
         _tot = np.maximum(h_y + fam + plague, EPS)
@@ -981,8 +988,7 @@ class Model:
         self.dstats["plague"] += float((k_ce * plague / _tot).sum())
         kill(H.adults, np.where(old, h_o, h_y))
         # children come of age
-        up = rng.binomial(H.children[alive], 1.0 / p.cand_entry_age)
-        H.children[alive] -= up
+        up = CA.age_children(H, alive)   # D-25 (1): exactly at cand_entry_age, no longer a 1/15 hazard
         # D-22: candidates age a year (the unmarried at the end of fecundity become celibates), then entrants join
         self.aged_out = float(CA.age_one_year(H, alive).sum())
         # D-23: a share celibacy_vocation of those coming of age will never marry whatever the means (religious
