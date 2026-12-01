@@ -174,3 +174,33 @@ Tests:
 ## D-21a Lord-demand extraction on the audit-fixes model (branch `audit-fixes-lord-demand`; pre-decision state is `audit-fixes`)
 The D-21 rule alone, ported onto D-6, as a test. Viability 0.69 → 0.65 (not significant); withholding gone, flight halved;
 centre post-plague grain-wage rise ×5.7 → ×2.3. Results: `docs/results/AF_LORD_DEMAND.md`.
+
+## D-22 Candidates with real ages (branch `af-ld-candidate-age`; pre-decision state is `audit-fixes-lord-demand`)
+**Problem.** Candidates were an ageless count. The recorded marriage age was 15 + 1/(total yearly hazard), an expected
+wait, not anyone's age. Where land was full and wages poor the hazard fell to about the celibacy hazard and the
+"age" reached 40–100. That number also set couples' fertile years (40 − age), so new couples, heirs and partible
+splits became infertile: a demographic spiral in about a fifth of prior draws (`eta_n` high with `partible_en` low).
+
+**Decision.**
+1. Candidates are held by single year of age (`H.cage`), from `cand_entry_age` (15) to `fecund_end_age` (40).
+   They age each year; those still unmarried at 40 become lifelong celibates. Mortality applies cell by cell.
+2. No one marries below `marr_min_age` (new ev, 17, range 16–18, grade C: few English brides under 18).
+   Readiness hazards count from it: `h_ready` = 1 / (`marr_age_ready` − `marr_min_age`).
+3. Seniority: a niche needs means built up since the marriageable age (service wages, portions), so the niche
+   hazard rises with years waited, weight (years since `marr_min_age` + 1), normalised over the region's ready
+   pool so niche marriages stay set by the niches that open. The wage channel needs no stock and stays flat
+   (labourers married younger: Levine). Switch: `Config.seniority`.
+4. A couple's marriage age is the partners' actual mean age; fertile years = 40 − that age. Heirs, spouses of
+   single heirs, partible splits and remarriage partners are real candidates of marriageable age where the
+   household has one.
+
+**Rejected on the way.** Real ages with a flat hazard from 15 gave a centre age of about 21–22: the pool is
+drained by deaths (about 3.6% a year) and succession, so the marrying are as young as the pool. A gate at 17
+alone moved it to about 22. Seniority gives 24–25 at the centre (Levine 24–27), celibacy 10–12%.
+
+**Effect** (the same 600 no-plague draws as `AF_LORD_DEMAND_NOPLAGUE`, `marr_min_age` added from its prior; table in
+`docs/results/D22_compare.md`): all draws viable 0.79 → 0.84 (32 rescued, 1 lost); settled yield:seed 2.9–4.5
+0.93 → 0.97 (276/284; 2 burn-in and 6 run failures). Draws ever showing a marriage age above 40: 21% → 0%. Prior
+median marriage age in the first 50 years 22.2 (5–95%: 19.4–27.5); centre 23.6–24.2 over 10 seeds; median burn-in
+low point 0.54 → 0.72 of the start. The remaining in-window failures marry early (19–21, little celibacy) on thin
+margins: low seed rates (2.1–2.6 bu), heavy leaching or few legumes, with yield:seed drifting below 3.
