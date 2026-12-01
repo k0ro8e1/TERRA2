@@ -293,6 +293,7 @@ class Model:
         self.bad = False
         self.fail_prev = False
         self.p_bad = self._p_bad()
+        self._expected_harvest()   # D-25 (5): sets yield_acre_exp before the first year's work
         self.ysp = -1                                   # no plague before the first pandemic (SRC-D §2)
         self.pop0 = float(H.persons().sum())
         self.hh_cat_prev = np.zeros(H.cap, dtype=np.int64)
@@ -582,8 +583,10 @@ class Model:
         """Field work beyond the core operations (harrowing, weeding, carting): total_days_acre less the core
         tasks. A quarter of it falls in the slack season; the rest is spread over the three peak quarters."""
         p = self.p
+        # D-25 (5): threshing days per acre follow this year's expected crop per cropped acre (was middling land
+        # at a fixed saturation of 0.5, well below the model's own soil)
         core = (1.0 / p.plough_acres_day + 1.0 / p.sow_acres_day + 1.0 / p.reap_acres_day
-                + (p.Y_max_q2 * p.peasant_yield_ratio * 0.5) / p.thresh_bu_day)
+                + self.yield_acre_exp / p.thresh_bu_day)
         return max(p.total_days_acre - core, 0.0) * A_crop
 
     def _task(self, q, A_win, A_spr, A_fal, A_crop, oxen):
@@ -761,6 +764,8 @@ class Model:
         hi = np.where(hold, P.holder, 0)
         self.expected_harvest_hh = np.bincount(hi, base * hold * p.peasant_yield_ratio, H.cap)
         self.expected_harvest_l = np.bincount(P.estate, base * (P.status == ST_DEMESNE), max(self.n_lords, 1))
+        crop_acres = float((P.area * crop * ((P.holder >= 0) | (P.status == ST_DEMESNE))).sum())
+        self.yield_acre_exp = float(self.expected_harvest_hh.sum() + self.expected_harvest_l.sum()) / max(crop_acres, EPS)
 
     def _harvest(self, alive):
         H, P, p = self.H, self.P, self.p
