@@ -169,3 +169,8 @@ Tests:
 - N3 (exaction lowers manure) now tests the mechanism, a shorter horizon, because binary effort did not bind
   at seed 2.
 - New tests are in `terra2/tests/test_audit_fixes.py`.
+
+
+## D-21a Lord-demand extraction on the audit-fixes model (branch `audit-fixes-lord-demand`; pre-decision state is `audit-fixes`)
+The D-21 rule alone, ported onto D-6, as a test. Viability 0.69 → 0.65 (not significant); withholding gone, flight halved;
+centre post-plague grain-wage rise ×5.7 → ×2.3. Results: `docs/results/AF_LORD_DEMAND.md`.
