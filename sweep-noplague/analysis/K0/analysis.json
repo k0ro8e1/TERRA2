@@ -1,0 +1,116 @@
+{
+  "metric": "min_rel",
+  "target": {
+    "expr": "viable < 0.5",
+    "metric": "min_rel",
+    "description": "non-viable under the two-part rule (min_rel continuous)"
+  },
+  "counts": {
+    "results": 7,
+    "ok": 7,
+    "errors": 0,
+    "metric_missing": 0,
+    "manifest": 7,
+    "missing_or_failed": 0
+  },
+  "baseline": {
+    "y": 1.0309815950920245,
+    "hit": false,
+    "outputs": {
+      "viable": 1.0,
+      "viable_start": 1.0,
+      "burn_min_rel": 1.0348947468234402,
+      "run_min_rel": 1.0309815950920245,
+      "min_rel": 1.0309815950920245,
+      "final_rel": 1.1978527607361964,
+      "t0_rel": 1.2364877678740755,
+      "year_of_min": 0.0,
+      "fail_phase": 0.0,
+      "ys_settled": 5.043937425609468,
+      "ys_late": 4.404113717143954,
+      "town_share_mean": 0.11969629751401928,
+      "marr_age_mean": 26.493499585480695,
+      "celib_mean": 0.11192877512732397,
+      "landless_mean": 0.35342007090554034,
+      "wage_basket_trend": 1.0041036869650006,
+      "spoil_mean": 0.0660605723334467,
+      "export_mean": 0.09876889997758294,
+      "output_pc_mean": 20.182812213566958,
+      "arable_mean": 0.9687251283697047,
+      "dues_mean": 0.20261329504672645,
+      "town_income_gap_mean": 0.9278400745371624,
+      "ledger_max": 3.855205796188665e-15,
+      "years_run": 400.0,
+      "aborted": 0.0,
+      "burn_years": 50.0,
+      "missed_mean": 0.00239625312954827,
+      "withholds_total": 0.0,
+      "flights_total": 164.0,
+      "colonised_total": 0.0,
+      "plague_events": 0.0,
+      "wage_basket_zero_start": 0.0,
+      "nan_years_town_share": 0.0,
+      "nan_years_marr_age": 0.0,
+      "nan_years_celib": 0.0,
+      "nan_years_landless": 0.0,
+      "nan_years_spoil": 0.0,
+      "nan_years_export": 0.0,
+      "nan_years_output_pc": 0.0,
+      "nan_years_arable": 0.0,
+      "nan_years_dues": 0.0,
+      "nan_years_wage_basket": 0.0,
+      "nan_years_yield_seed": 0.0,
+      "nan_years_town_income_gap": 0.0
+    }
+  },
+  "knockouts": {
+    "no_town": {
+      "y": 1.0314094387755102,
+      "delta": 0.0004278436834856958,
+      "rel_delta": 0.0004149867325686904,
+      "hit": false,
+      "verdict": "",
+      "error": null
+    },
+    "no_open_economy": {
+      "y": 0.978001137872179,
+      "delta": -0.052980457219845456,
+      "rel_delta": -0.05138836374195067,
+      "hit": false,
+      "verdict": "",
+      "error": null
+    },
+    "no_demand_extraction": {
+      "y": 1.0281275551921505,
+      "delta": -0.0028540398998739835,
+      "rel_delta": -0.0027682743450131468,
+      "hit": false,
+      "verdict": "",
+      "error": null
+    },
+    "no_land_use": {
+      "y": 1.0191659272404614,
+      "delta": -0.011815667851563072,
+      "rel_delta": -0.011460600177356626,
+      "hit": false,
+      "verdict": "",
+      "error": null
+    },
+    "no_credit": {
+      "y": 0.9914023960535588,
+      "delta": -0.03957919903846563,
+      "rel_delta": -0.03838982114412316,
+      "hit": false,
+      "verdict": "",
+      "error": null
+    },
+    "no_lord_spend": {
+      "y": 0.9414381022979985,
+      "delta": -0.08954349279402596,
+      "rel_delta": -0.08685265888382167,
+      "hit": false,
+      "verdict": "",
+      "error": null
+    }
+  }
+}

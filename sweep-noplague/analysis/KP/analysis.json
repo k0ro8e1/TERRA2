@@ -1,0 +1,21 @@
+{
+  "metric": "min_rel",
+  "target": {
+    "expr": "viable < 0.5",
+    "metric": "min_rel",
+    "description": "non-viable under the two-part rule (min_rel continuous)"
+  },
+  "counts": {
+    "results": 280,
+    "ok": 280,
+    "errors": 0,
+    "metric_missing": 0,
+    "manifest": 280,
+    "missing_or_failed": 0
+  },
+  "baseline": {
+    "y": null,
+    "hit": null,
+    "outputs": null
+  }
+}

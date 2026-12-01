@@ -1,0 +1,7 @@
+knockout,min_rel,delta,rel_delta,hit,verdict
+no_town,1.031,0.0004278,0.000415,False,
+no_open_economy,0.978,-0.05298,-0.05139,False,
+no_demand_extraction,1.028,-0.002854,-0.002768,False,
+no_land_use,1.019,-0.01182,-0.01146,False,
+no_credit,0.9914,-0.03958,-0.03839,False,
+no_lord_spend,0.9414,-0.08954,-0.08685,False,

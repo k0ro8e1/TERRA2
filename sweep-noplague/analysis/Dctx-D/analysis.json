@@ -1,0 +1,90 @@
+{
+  "metric": "min_rel",
+  "target": {
+    "expr": "viable < 0.5",
+    "metric": "min_rel",
+    "description": "non-viable under the two-part rule (min_rel continuous)"
+  },
+  "counts": {
+    "results": 32,
+    "ok": 32,
+    "errors": 0,
+    "metric_missing": 0,
+    "manifest": 32,
+    "missing_or_failed": 0
+  },
+  "baseline": {
+    "y": 0.0963591568573775,
+    "hit": true,
+    "outputs": {
+      "viable": 0.0,
+      "viable_start": 0.0,
+      "burn_min_rel": 0.6736705094830792,
+      "run_min_rel": 0.0963591568573775,
+      "min_rel": 0.0963591568573775,
+      "final_rel": 0.0963591568573775,
+      "t0_rel": 0.6792487913722574,
+      "year_of_min": 228.0,
+      "fail_phase": 2.0,
+      "ys_settled": 3.2016720844025075,
+      "ys_late": 3.5169342210817085,
+      "town_share_mean": 0.3129736793489196,
+      "marr_age_mean": 19.95447268664904,
+      "celib_mean": 0.05659113108479293,
+      "landless_mean": 0.029761768295124728,
+      "wage_basket_trend": 1.3711139386436686,
+      "spoil_mean": 0.15817106988081794,
+      "export_mean": 0.2995368933476269,
+      "output_pc_mean": 23.444095034023494,
+      "arable_mean": 0.4565809247000824,
+      "dues_mean": 0.06196678657755162,
+      "town_income_gap_mean": 1.543941890672668,
+      "ledger_max": 7.201845852042053e-14,
+      "years_run": 229.0,
+      "aborted": 1.0,
+      "burn_years": 50.0,
+      "missed_mean": 0.005539978313543116,
+      "withholds_total": 1.0,
+      "flights_total": 387.0,
+      "colonised_total": 0.0,
+      "plague_events": 0.0,
+      "wage_basket_zero_start": 0.0,
+      "nan_years_town_share": 0.0,
+      "nan_years_marr_age": 25.0,
+      "nan_years_celib": 0.0,
+      "nan_years_landless": 0.0,
+      "nan_years_spoil": 0.0,
+      "nan_years_export": 0.0,
+      "nan_years_output_pc": 0.0,
+      "nan_years_arable": 0.0,
+      "nan_years_dues": 0.0,
+      "nan_years_wage_basket": 0.0,
+      "nan_years_yield_seed": 0.0,
+      "nan_years_town_income_gap": 0.0
+    }
+  },
+  "factorial": {
+    "total_variance": 0.10269206465537113,
+    "first_order": {
+      "mig_resp": 0.29497054849710447,
+      "Y_max_q3": 0.6343059846455928
+    },
+    "interactions": {
+      "mig_resp x Y_max_q3": 0.0457544687278566
+    },
+    "hit_rate_by_level": {
+      "mig_resp": {
+        "0.05": 0.0,
+        "0.1": 0.16666666666666666,
+        "0.15000000000000002": 0.3333333333333333,
+        "0.2": 0.3333333333333333,
+        "0.25": 0.3333333333333333
+      },
+      "Y_max_q3": {
+        "25": 0.7,
+        "30": 0.0,
+        "38": 0.0
+      }
+    }
+  }
+}

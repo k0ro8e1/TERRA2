@@ -1,0 +1,188 @@
+{
+  "metric": "final_rel",
+  "target": {
+    "expr": "viable < 0.5",
+    "metric": "min_rel",
+    "description": "non-viable under the two-part rule (min_rel continuous)"
+  },
+  "counts": {
+    "results": 169,
+    "ok": 169,
+    "errors": 0,
+    "metric_missing": 0,
+    "manifest": 169,
+    "missing_or_failed": 0
+  },
+  "baseline": {
+    "y": 1.1978527607361964,
+    "hit": false,
+    "outputs": {
+      "viable": 1.0,
+      "viable_start": 1.0,
+      "burn_min_rel": 1.0348947468234402,
+      "run_min_rel": 1.0309815950920245,
+      "min_rel": 1.0309815950920245,
+      "final_rel": 1.1978527607361964,
+      "t0_rel": 1.2364877678740755,
+      "year_of_min": 0.0,
+      "fail_phase": 0.0,
+      "ys_settled": 5.043937425609468,
+      "ys_late": 4.404113717143954,
+      "town_share_mean": 0.11969629751401928,
+      "marr_age_mean": 26.493499585480695,
+      "celib_mean": 0.11192877512732397,
+      "landless_mean": 0.35342007090554034,
+      "wage_basket_trend": 1.0041036869650006,
+      "spoil_mean": 0.0660605723334467,
+      "export_mean": 0.09876889997758294,
+      "output_pc_mean": 20.182812213566958,
+      "arable_mean": 0.9687251283697047,
+      "dues_mean": 0.20261329504672645,
+      "town_income_gap_mean": 0.9278400745371624,
+      "ledger_max": 3.855205796188665e-15,
+      "years_run": 400.0,
+      "aborted": 0.0,
+      "burn_years": 50.0,
+      "missed_mean": 0.00239625312954827,
+      "withholds_total": 0.0,
+      "flights_total": 164.0,
+      "colonised_total": 0.0,
+      "plague_events": 0.0,
+      "wage_basket_zero_start": 0.0,
+      "nan_years_town_share": 0.0,
+      "nan_years_marr_age": 0.0,
+      "nan_years_celib": 0.0,
+      "nan_years_landless": 0.0,
+      "nan_years_spoil": 0.0,
+      "nan_years_export": 0.0,
+      "nan_years_output_pc": 0.0,
+      "nan_years_arable": 0.0,
+      "nan_years_dues": 0.0,
+      "nan_years_wage_basket": 0.0,
+      "nan_years_yield_seed": 0.0,
+      "nan_years_town_income_gap": 0.0
+    }
+  },
+  "morris": {
+    "urban_excess_death": {
+      "mu": -0.04461057470983781,
+      "mu_star": 0.19631473196823462,
+      "sigma": 0.23868335165925295,
+      "n": 8
+    },
+    "urban_prod": {
+      "mu": -0.008093053318634573,
+      "mu_star": 0.12185262184816645,
+      "sigma": 0.14440513068502348,
+      "n": 8
+    },
+    "lag_assart": {
+      "mu": 0.0,
+      "mu_star": 0.0,
+      "sigma": 0.0,
+      "n": 8
+    },
+    "spoilage": {
+      "mu": -0.00578270195286705,
+      "mu_star": 0.130090407350131,
+      "sigma": 0.14579611821441546,
+      "n": 8
+    },
+    "total_days_acre": {
+      "mu": -0.04287825601305489,
+      "mu_star": 0.2421020817087734,
+      "sigma": 0.3131313540151696,
+      "n": 8
+    },
+    "peasant_yield_ratio": {
+      "mu": 0.2636725622139022,
+      "mu_star": 0.30909982995541546,
+      "sigma": 0.2766261351287162,
+      "n": 8
+    },
+    "seed_per_acre": {
+      "mu": 0.042494638461095094,
+      "mu_star": 0.258324868101247,
+      "sigma": 0.30528851413260105,
+      "n": 8
+    },
+    "survival_25": {
+      "mu": -0.04564752025805666,
+      "mu_star": 0.2871055816442696,
+      "sigma": 0.33484309040541405,
+      "n": 8
+    },
+    "recur_mort": {
+      "mu": 0.0,
+      "mu_star": 0.0,
+      "sigma": 0.0,
+      "n": 8
+    },
+    "infant_mort": {
+      "mu": 0.0034953746364675964,
+      "mu_star": 0.07264703129444577,
+      "sigma": 0.08137710022015368,
+      "n": 8
+    },
+    "Y_max_q1": {
+      "mu": -0.1308597758965533,
+      "mu_star": 0.3296278523535167,
+      "sigma": 0.4876413902656425,
+      "n": 8
+    },
+    "urban_share": {
+      "mu": 0.05258978141090527,
+      "mu_star": 0.23455720502026178,
+      "sigma": 0.3048694650317891,
+      "n": 8
+    },
+    "mig_resp": {
+      "mu": -0.35609350033782344,
+      "mu_star": 0.4071362587159361,
+      "sigma": 0.3917980298660215,
+      "n": 8
+    },
+    "Y_max_q3": {
+      "mu": 0.10862875953150133,
+      "mu_star": 0.27103131800567626,
+      "sigma": 0.38176849961408665,
+      "n": 8
+    },
+    "marr_age_ready": {
+      "mu": -0.038907948085343175,
+      "mu_star": 0.1696979219511742,
+      "sigma": 0.2865301270854897,
+      "n": 8
+    },
+    "Y_max_q2": {
+      "mu": 0.5094970060702662,
+      "mu_star": 0.5789512017285684,
+      "sigma": 0.41461410663947035,
+      "n": 8
+    },
+    "urban_fert": {
+      "mu": 0.05611878970562269,
+      "mu_star": 0.1554878710105393,
+      "sigma": 0.1771255488207676,
+      "n": 8
+    },
+    "theta_h": {
+      "mu": -0.4548161912305719,
+      "mu_star": 0.5806363218571065,
+      "sigma": 0.5750617982334568,
+      "n": 8
+    },
+    "tfr_marital_peasant": {
+      "mu": 0.05608771388419361,
+      "mu_star": 0.14172400899669116,
+      "sigma": 0.16210074396737018,
+      "n": 8
+    },
+    "e25": {
+      "mu": -0.0527313454404225,
+      "mu_star": 0.10434304642862809,
+      "sigma": 0.10182945916008244,
+      "n": 8
+    }
+  }
+}

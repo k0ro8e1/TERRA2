@@ -1,0 +1,16 @@
+{
+ "0_wrapper_hygiene": true,
+ "1_centre": true,
+ "2_draws_finite": true,
+ "3_horizon": true,
+ "3_flip": false,
+ "4_fidelity": true,
+ "timing_centre_s": 23.532657623291016,
+ "baseline": {
+  "viable": 1.0,
+  "min_rel": 1.0309815950920245,
+  "burn_min_rel": 1.0348947468234402,
+  "run_min_rel": 1.0309815950920245,
+  "final_rel": 1.1978527607361964
+ }
+}

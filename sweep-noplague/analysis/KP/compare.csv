@@ -1,0 +1,7 @@
+knockout,pairs,viable_intact,viable_ko,v_to_nv,nv_to_v,med_d_minrel,med_d_viable,med_d_nonviable,share_lower
+no_town,40,27,36,0,9,0.04706,-0.00291,0.23609,0.375
+no_open_economy,40,27,25,4,2,-0.02066,-0.09664,0.00374,0.650
+no_demand_extraction,40,27,30,0,3,-0.00031,-0.00640,0.02247,0.500
+no_land_use,40,27,30,1,4,-0.07258,-0.17861,0.08923,0.675
+no_credit,40,27,24,3,0,-0.01981,-0.03435,-0.00767,0.700
+no_lord_spend,40,27,30,1,4,-0.03593,-0.08000,0.01542,0.700

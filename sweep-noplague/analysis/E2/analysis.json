@@ -1,0 +1,980 @@
+{
+  "metric": "min_rel",
+  "target": {
+    "expr": "viable < 0.5",
+    "metric": "min_rel",
+    "description": "non-viable under the two-part rule (min_rel continuous)"
+  },
+  "counts": {
+    "results": 251,
+    "ok": 246,
+    "errors": 5,
+    "metric_missing": 0,
+    "manifest": 251,
+    "missing_or_failed": 5
+  },
+  "baseline": {
+    "y": 1.0309815950920245,
+    "hit": false,
+    "outputs": {
+      "viable": 1.0,
+      "viable_start": 1.0,
+      "burn_min_rel": 1.0348947468234402,
+      "run_min_rel": 1.0309815950920245,
+      "min_rel": 1.0309815950920245,
+      "final_rel": 1.1978527607361964,
+      "t0_rel": 1.2364877678740755,
+      "year_of_min": 0.0,
+      "fail_phase": 0.0,
+      "ys_settled": 5.043937425609468,
+      "ys_late": 4.404113717143954,
+      "town_share_mean": 0.11969629751401928,
+      "marr_age_mean": 26.493499585480695,
+      "celib_mean": 0.11192877512732397,
+      "landless_mean": 0.35342007090554034,
+      "wage_basket_trend": 1.0041036869650006,
+      "spoil_mean": 0.0660605723334467,
+      "export_mean": 0.09876889997758294,
+      "output_pc_mean": 20.182812213566958,
+      "arable_mean": 0.9687251283697047,
+      "dues_mean": 0.20261329504672645,
+      "town_income_gap_mean": 0.9278400745371624,
+      "ledger_max": 3.855205796188665e-15,
+      "years_run": 400.0,
+      "aborted": 0.0,
+      "burn_years": 50.0,
+      "missed_mean": 0.00239625312954827,
+      "withholds_total": 0.0,
+      "flights_total": 164.0,
+      "colonised_total": 0.0,
+      "plague_events": 0.0,
+      "wage_basket_zero_start": 0.0,
+      "nan_years_town_share": 0.0,
+      "nan_years_marr_age": 0.0,
+      "nan_years_celib": 0.0,
+      "nan_years_landless": 0.0,
+      "nan_years_spoil": 0.0,
+      "nan_years_export": 0.0,
+      "nan_years_output_pc": 0.0,
+      "nan_years_arable": 0.0,
+      "nan_years_dues": 0.0,
+      "nan_years_wage_basket": 0.0,
+      "nan_years_yield_seed": 0.0,
+      "nan_years_town_income_gap": 0.0
+    }
+  },
+  "lhs": {
+    "K_N": {
+      "spearman": -0.12022866776323755,
+      "hit_rate_low_quartile": 0.16393442622950818,
+      "hit_rate_high_quartile": 0.3114754098360656
+    },
+    "pi_w": {
+      "spearman": -0.16762114901410172,
+      "hit_rate_low_quartile": 0.18032786885245902,
+      "hit_rate_high_quartile": 0.3442622950819672
+    },
+    "second_good_labour": {
+      "spearman": -0.07442493909067938,
+      "hit_rate_low_quartile": 0.22950819672131148,
+      "hit_rate_high_quartile": 0.29508196721311475
+    },
+    "lambda_p": {
+      "spearman": 0.056950700730056245,
+      "hit_rate_low_quartile": 0.19672131147540983,
+      "hit_rate_high_quartile": 0.19672131147540983
+    },
+    "c_e": {
+      "spearman": -0.028395994336142528,
+      "hit_rate_low_quartile": 0.2459016393442623,
+      "hit_rate_high_quartile": 0.21311475409836064
+    },
+    "delta_s": {
+      "spearman": 0.0447727122972682,
+      "hit_rate_low_quartile": 0.22950819672131148,
+      "hit_rate_high_quartile": 0.21311475409836064
+    },
+    "g_s": {
+      "spearman": 0.07723442811333343,
+      "hit_rate_low_quartile": 0.2786885245901639,
+      "hit_rate_high_quartile": 0.22950819672131148
+    },
+    "a0": {
+      "spearman": 0.034148388430014096,
+      "hit_rate_low_quartile": 0.2459016393442623,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "a1": {
+      "spearman": -0.00950313945914296,
+      "hit_rate_low_quartile": 0.29508196721311475,
+      "hit_rate_high_quartile": 0.19672131147540983
+    },
+    "a2": {
+      "spearman": 0.05617346044714076,
+      "hit_rate_low_quartile": 0.2786885245901639,
+      "hit_rate_high_quartile": 0.21311475409836064
+    },
+    "a3": {
+      "spearman": -0.11257499297729978,
+      "hit_rate_low_quartile": 0.19672131147540983,
+      "hit_rate_high_quartile": 0.26229508196721313
+    },
+    "theta_chi": {
+      "spearman": -0.008283627015240404,
+      "hit_rate_low_quartile": 0.21311475409836064,
+      "hit_rate_high_quartile": 0.18032786885245902
+    },
+    "phi": {
+      "spearman": -0.13015490337638752,
+      "hit_rate_low_quartile": 0.18032786885245902,
+      "hit_rate_high_quartile": 0.2786885245901639
+    },
+    "theta_rev": {
+      "spearman": 0.07083739378481281,
+      "hit_rate_low_quartile": 0.2786885245901639,
+      "hit_rate_high_quartile": 0.16393442622950818
+    },
+    "p_u": {
+      "spearman": -0.05316935535364645,
+      "hit_rate_low_quartile": 0.11475409836065574,
+      "hit_rate_high_quartile": 0.26229508196721313
+    },
+    "r_risk": {
+      "spearman": 0.06208946260056567,
+      "hit_rate_low_quartile": 0.21311475409836064,
+      "hit_rate_high_quartile": 0.19672131147540983
+    },
+    "delta_h": {
+      "spearman": -0.06310987097199434,
+      "hit_rate_low_quartile": 0.21311475409836064,
+      "hit_rate_high_quartile": 0.26229508196721313
+    },
+    "theta_h": {
+      "spearman": -0.36300589213415224,
+      "hit_rate_low_quartile": 0.13114754098360656,
+      "hit_rate_high_quartile": 0.39344262295081966
+    },
+    "c_m": {
+      "spearman": 0.029766466834994544,
+      "hit_rate_low_quartile": 0.3114754098360656,
+      "hit_rate_high_quartile": 0.18032786885245902
+    },
+    "theta_o": {
+      "spearman": -0.027345393953723967,
+      "hit_rate_low_quartile": 0.14754098360655737,
+      "hit_rate_high_quartile": 0.29508196721311475
+    },
+    "p0": {
+      "spearman": -0.004335817578237688,
+      "hit_rate_low_quartile": 0.2459016393442623,
+      "hit_rate_high_quartile": 0.19672131147540983
+    },
+    "p1": {
+      "spearman": 0.03817942989731327,
+      "hit_rate_low_quartile": 0.22950819672131148,
+      "hit_rate_high_quartile": 0.22950819672131148
+    },
+    "col_cost": {
+      "spearman": 0.031168355345281992,
+      "hit_rate_low_quartile": 0.3114754098360656,
+      "hit_rate_high_quartile": 0.14754098360655737
+    },
+    "levy_eff": {
+      "spearman": -0.036584965316928134,
+      "hit_rate_low_quartile": 0.14754098360655737,
+      "hit_rate_high_quartile": 0.22950819672131148
+    },
+    "rho_l": {
+      "spearman": 0.0355184529287176,
+      "hit_rate_low_quartile": 0.21311475409836064,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "beta_b": {
+      "spearman": -0.03744870163132817,
+      "hit_rate_low_quartile": 0.16393442622950818,
+      "hit_rate_high_quartile": 0.21311475409836064
+    },
+    "c_C": {
+      "spearman": -0.05242434708246342,
+      "hit_rate_low_quartile": 0.16393442622950818,
+      "hit_rate_high_quartile": 0.2786885245901639
+    },
+    "f0": {
+      "spearman": -0.016729638089588612,
+      "hit_rate_low_quartile": 0.21311475409836064,
+      "hit_rate_high_quartile": 0.22950819672131148
+    },
+    "eta_n": {
+      "spearman": -0.08287135816517609,
+      "hit_rate_low_quartile": 0.22950819672131148,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "eta_w": {
+      "spearman": 0.06227795866917824,
+      "hit_rate_low_quartile": 0.3114754098360656,
+      "hit_rate_high_quartile": 0.26229508196721313
+    },
+    "wool_saving": {
+      "spearman": 0.026405769611700686,
+      "hit_rate_low_quartile": 0.22950819672131148,
+      "hit_rate_high_quartile": 0.26229508196721313
+    },
+    "winter_share": {
+      "spearman": -0.1540571840768182,
+      "hit_rate_low_quartile": 0.18032786885245902,
+      "hit_rate_high_quartile": 0.29508196721311475
+    },
+    "plough_acres_day": {
+      "spearman": 0.1479184138423057,
+      "hit_rate_low_quartile": 0.29508196721311475,
+      "hit_rate_high_quartile": 0.21311475409836064
+    },
+    "team_days_year": {
+      "spearman": 0.030702827175829728,
+      "hit_rate_low_quartile": 0.2459016393442623,
+      "hit_rate_high_quartile": 0.19672131147540983
+    },
+    "acres_per_team": {
+      "spearman": -0.15531341653408684,
+      "hit_rate_low_quartile": 0.11475409836065574,
+      "hit_rate_high_quartile": 0.2786885245901639
+    },
+    "reap_acres_day": {
+      "spearman": 0.048813137767983156,
+      "hit_rate_low_quartile": 0.29508196721311475,
+      "hit_rate_high_quartile": 0.22950819672131148
+    },
+    "thresh_bu_day": {
+      "spearman": 0.02003484729268483,
+      "hit_rate_low_quartile": 0.2786885245901639,
+      "hit_rate_high_quartile": 0.29508196721311475
+    },
+    "total_days_acre": {
+      "spearman": 0.013749605004856507,
+      "hit_rate_low_quartile": 0.18032786885245902,
+      "hit_rate_high_quartile": 0.2786885245901639
+    },
+    "sow_acres_day": {
+      "spearman": -0.14009460299443838,
+      "hit_rate_low_quartile": 0.16393442622950818,
+      "hit_rate_high_quartile": 0.2786885245901639
+    },
+    "Y_max_q1": {
+      "spearman": -0.10007794842837531,
+      "hit_rate_low_quartile": 0.21311475409836064,
+      "hit_rate_high_quartile": 0.3114754098360656
+    },
+    "Y_max_q2": {
+      "spearman": 0.10794663929257894,
+      "hit_rate_low_quartile": 0.2459016393442623,
+      "hit_rate_high_quartile": 0.18032786885245902
+    },
+    "Y_max_q3": {
+      "spearman": 0.17338415111183458,
+      "hit_rate_low_quartile": 0.36065573770491804,
+      "hit_rate_high_quartile": 0.09836065573770492
+    },
+    "quality_share_q1": {
+      "spearman": -0.04966218607703676,
+      "hit_rate_low_quartile": 0.21311475409836064,
+      "hit_rate_high_quartile": 0.3114754098360656
+    },
+    "quality_share_q3": {
+      "spearman": 0.18426673907309685,
+      "hit_rate_low_quartile": 0.3442622950819672,
+      "hit_rate_high_quartile": 0.14754098360655737
+    },
+    "seed_per_acre": {
+      "spearman": -0.25317062015411096,
+      "hit_rate_low_quartile": 0.11475409836065574,
+      "hit_rate_high_quartile": 0.3114754098360656
+    },
+    "yield_seed_ratio": {
+      "spearman": -0.08875349630627449,
+      "hit_rate_low_quartile": 0.19672131147540983,
+      "hit_rate_high_quartile": 0.22950819672131148
+    },
+    "peasant_yield_ratio": {
+      "spearman": 0.09944677219862715,
+      "hit_rate_low_quartile": 0.2786885245901639,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "b_N": {
+      "spearman": 0.08895260037874839,
+      "hit_rate_low_quartile": 0.2786885245901639,
+      "hit_rate_high_quartile": 0.21311475409836064
+    },
+    "a_f": {
+      "spearman": 0.001489200542069028,
+      "hit_rate_low_quartile": 0.16393442622950818,
+      "hit_rate_high_quartile": 0.2786885245901639
+    },
+    "a_l": {
+      "spearman": 0.0036120253147772893,
+      "hit_rate_low_quartile": 0.22950819672131148,
+      "hit_rate_high_quartile": 0.21311475409836064
+    },
+    "h_offtake": {
+      "spearman": -0.18042133767337065,
+      "hit_rate_low_quartile": 0.14754098360655737,
+      "hit_rate_high_quartile": 0.3114754098360656
+    },
+    "manure_N_ox": {
+      "spearman": -0.005508410005061356,
+      "hit_rate_low_quartile": 0.3114754098360656,
+      "hit_rate_high_quartile": 0.22950819672131148
+    },
+    "manure_N_sheep": {
+      "spearman": 0.10637135071917386,
+      "hit_rate_low_quartile": 0.29508196721311475,
+      "hit_rate_high_quartile": 0.18032786885245902
+    },
+    "leach": {
+      "spearman": -0.18907665282390554,
+      "hit_rate_low_quartile": 0.18032786885245902,
+      "hit_rate_high_quartile": 0.22950819672131148
+    },
+    "erosion": {
+      "spearman": 0.016404053971075985,
+      "hit_rate_low_quartile": 0.29508196721311475,
+      "hit_rate_high_quartile": 0.26229508196721313
+    },
+    "manured_share": {
+      "spearman": -0.1419856836827918,
+      "hit_rate_low_quartile": 0.18032786885245902,
+      "hit_rate_high_quartile": 0.21311475409836064
+    },
+    "weather_cv": {
+      "spearman": -0.06173368647106316,
+      "hit_rate_low_quartile": 0.26229508196721313,
+      "hit_rate_high_quartile": 0.29508196721311475
+    },
+    "weather_ar1": {
+      "spearman": 0.04379677594202735,
+      "hit_rate_low_quartile": 0.2459016393442623,
+      "hit_rate_high_quartile": 0.19672131147540983
+    },
+    "weather_fail_persist": {
+      "spearman": -0.04762422533521901,
+      "hit_rate_low_quartile": 0.19672131147540983,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "weather_runs_per_century": {
+      "spearman": 0.05045860236693231,
+      "hit_rate_low_quartile": 0.22950819672131148,
+      "hit_rate_high_quartile": 0.21311475409836064
+    },
+    "oxen_per_team": {
+      "spearman": -0.11446403366491062,
+      "hit_rate_low_quartile": 0.22950819672131148,
+      "hit_rate_high_quartile": 0.3442622950819672
+    },
+    "horse_ox_equiv": {
+      "spearman": 0.02178557592995009,
+      "hit_rate_low_quartile": 0.26229508196721313,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "pasture_per_ox": {
+      "spearman": 0.06153131839740117,
+      "hit_rate_low_quartile": 0.2459016393442623,
+      "hit_rate_high_quartile": 0.19672131147540983
+    },
+    "horse_share": {
+      "spearman": -0.02295694435632822,
+      "hit_rate_low_quartile": 0.19672131147540983,
+      "hit_rate_high_quartile": 0.2786885245901639
+    },
+    "oats_per_horse": {
+      "spearman": -0.0166345740549853,
+      "hit_rate_low_quartile": 0.19672131147540983,
+      "hit_rate_high_quartile": 0.2786885245901639
+    },
+    "herd_growth_cattle": {
+      "spearman": -0.08331199832556911,
+      "hit_rate_low_quartile": 0.19672131147540983,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "herd_growth_sheep": {
+      "spearman": -0.08701541567361311,
+      "hit_rate_low_quartile": 0.16393442622950818,
+      "hit_rate_high_quartile": 0.26229508196721313
+    },
+    "draught_replacement": {
+      "spearman": 0.010031091651317568,
+      "hit_rate_low_quartile": 0.19672131147540983,
+      "hit_rate_high_quartile": 0.19672131147540983
+    },
+    "wool_per_sheep": {
+      "spearman": -0.046071376769982096,
+      "hit_rate_low_quartile": 0.18032786885245902,
+      "hit_rate_high_quartile": 0.26229508196721313
+    },
+    "sheep_per_acre": {
+      "spearman": 0.04343447181014864,
+      "hit_rate_low_quartile": 0.19672131147540983,
+      "hit_rate_high_quartile": 0.11475409836065574
+    },
+    "m0_idle": {
+      "spearman": 0.012656572606992692,
+      "hit_rate_low_quartile": 0.22950819672131148,
+      "hit_rate_high_quartile": 0.36065573770491804
+    },
+    "manure_t_ox": {
+      "spearman": 0.004235041541555209,
+      "hit_rate_low_quartile": 0.19672131147540983,
+      "hit_rate_high_quartile": 0.26229508196721313
+    },
+    "manure_t_sheep": {
+      "spearman": -0.009996819638842556,
+      "hit_rate_low_quartile": 0.29508196721311475,
+      "hit_rate_high_quartile": 0.22950819672131148
+    },
+    "tending_days": {
+      "spearman": -0.003785833378043428,
+      "hit_rate_low_quartile": 0.18032786885245902,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "fallow_share": {
+      "spearman": 0.1922411019757651,
+      "hit_rate_low_quartile": 0.3442622950819672,
+      "hit_rate_high_quartile": 0.13114754098360656
+    },
+    "legume_share_spring": {
+      "spearman": 0.028929658530396304,
+      "hit_rate_low_quartile": 0.2786885245901639,
+      "hit_rate_high_quartile": 0.13114754098360656
+    },
+    "arable_share": {
+      "spearman": -0.010433379797750462,
+      "hit_rate_low_quartile": 0.22950819672131148,
+      "hit_rate_high_quartile": 0.19672131147540983
+    },
+    "lag_arable_pasture": {
+      "spearman": -0.04752100129764546,
+      "hit_rate_low_quartile": 0.19672131147540983,
+      "hit_rate_high_quartile": 0.22950819672131148
+    },
+    "lag_pasture_arable": {
+      "spearman": 0.04238101542669049,
+      "hit_rate_low_quartile": 0.29508196721311475,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "lag_assart": {
+      "spearman": 0.036313645218167614,
+      "hit_rate_low_quartile": 0.21311475409836064,
+      "hit_rate_high_quartile": 0.21311475409836064
+    },
+    "spoilage": {
+      "spearman": -0.08721982374801765,
+      "hit_rate_low_quartile": 0.22950819672131148,
+      "hit_rate_high_quartile": 0.3114754098360656
+    },
+    "wool_per_cloth": {
+      "spearman": 0.0031632251514140206,
+      "hit_rate_low_quartile": 0.2459016393442623,
+      "hit_rate_high_quartile": 0.21311475409836064
+    },
+    "byemp_days": {
+      "spearman": -0.04986006614906511,
+      "hit_rate_low_quartile": 0.19672131147540983,
+      "hit_rate_high_quartile": 0.21311475409836064
+    },
+    "second_good_share": {
+      "spearman": 0.07116052990243436,
+      "hit_rate_low_quartile": 0.2786885245901639,
+      "hit_rate_high_quartile": 0.19672131147540983
+    },
+    "frontier_share": {
+      "spearman": -0.03934223032057265,
+      "hit_rate_low_quartile": 0.22950819672131148,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "clearing_days": {
+      "spearman": -0.050017554206390764,
+      "hit_rate_low_quartile": 0.19672131147540983,
+      "hit_rate_high_quartile": 0.22950819672131148
+    },
+    "kcal_per_kg_grain": {
+      "spearman": -0.05109345059801708,
+      "hit_rate_low_quartile": 0.19672131147540983,
+      "hit_rate_high_quartile": 0.26229508196721313
+    },
+    "kcal_adult_day": {
+      "spearman": 0.02128495974772579,
+      "hit_rate_low_quartile": 0.16393442622950818,
+      "hit_rate_high_quartile": 0.21311475409836064
+    },
+    "basket_grain": {
+      "spearman": -0.23367392505731355,
+      "hit_rate_low_quartile": 0.14754098360655737,
+      "hit_rate_high_quartile": 0.29508196721311475
+    },
+    "marr_age_peasant": {
+      "spearman": 0.031593083499883046,
+      "hit_rate_low_quartile": 0.21311475409836064,
+      "hit_rate_high_quartile": 0.19672131147540983
+    },
+    "marr_age_prolet": {
+      "spearman": -0.07829645249991034,
+      "hit_rate_low_quartile": 0.16393442622950818,
+      "hit_rate_high_quartile": 0.3114754098360656
+    },
+    "celibacy_peasant": {
+      "spearman": -0.027920674163125974,
+      "hit_rate_low_quartile": 0.2459016393442623,
+      "hit_rate_high_quartile": 0.26229508196721313
+    },
+    "celibacy_prolet": {
+      "spearman": -0.08474407884684645,
+      "hit_rate_low_quartile": 0.16393442622950818,
+      "hit_rate_high_quartile": 0.22950819672131148
+    },
+    "tfr_marital_peasant": {
+      "spearman": 0.17583827200513466,
+      "hit_rate_low_quartile": 0.2459016393442623,
+      "hit_rate_high_quartile": 0.18032786885245902
+    },
+    "tfr_marital_prolet": {
+      "spearman": 0.04230308739832469,
+      "hit_rate_low_quartile": 0.2459016393442623,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "marriage_break_loss": {
+      "spearman": 0.009428475431965252,
+      "hit_rate_low_quartile": 0.29508196721311475,
+      "hit_rate_high_quartile": 0.18032786885245902
+    },
+    "marriage_broken": {
+      "spearman": -0.1431725561148134,
+      "hit_rate_low_quartile": 0.16393442622950818,
+      "hit_rate_high_quartile": 0.21311475409836064
+    },
+    "infant_mort": {
+      "spearman": -0.07237188234336667,
+      "hit_rate_low_quartile": 0.26229508196721313,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "survival_25": {
+      "spearman": 0.02510873713958084,
+      "hit_rate_low_quartile": 0.22950819672131148,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "e25": {
+      "spearman": -0.06598872001989545,
+      "hit_rate_low_quartile": 0.19672131147540983,
+      "hit_rate_high_quartile": 0.21311475409836064
+    },
+    "illegit_share": {
+      "spearman": -0.1252062695750847,
+      "hit_rate_low_quartile": 0.14754098360655737,
+      "hit_rate_high_quartile": 0.22950819672131148
+    },
+    "no_male_heir": {
+      "spearman": -0.020876551599065214,
+      "hit_rate_low_quartile": 0.2459016393442623,
+      "hit_rate_high_quartile": 0.26229508196721313
+    },
+    "pandemic_hazard": {
+      "spearman": -0.016259621918502717,
+      "hit_rate_low_quartile": 0.19672131147540983,
+      "hit_rate_high_quartile": 0.26229508196721313
+    },
+    "pandemic_mort": {
+      "spearman": -0.05141658671563863,
+      "hit_rate_low_quartile": 0.19672131147540983,
+      "hit_rate_high_quartile": 0.21311475409836064
+    },
+    "recur_hazard": {
+      "spearman": 0.07258485842088996,
+      "hit_rate_low_quartile": 0.2786885245901639,
+      "hit_rate_high_quartile": 0.19672131147540983
+    },
+    "recur_mort": {
+      "spearman": -0.0815967657012244,
+      "hit_rate_low_quartile": 0.16393442622950818,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "plague_span": {
+      "spearman": 0.07804675640902095,
+      "hit_rate_low_quartile": 0.29508196721311475,
+      "hit_rate_high_quartile": 0.22950819672131148
+    },
+    "quiet_hazard": {
+      "spearman": 0.13728266597089325,
+      "hit_rate_low_quartile": 0.2786885245901639,
+      "hit_rate_high_quartile": 0.13114754098360656
+    },
+    "quiet_mort": {
+      "spearman": 0.0038604974052211354,
+      "hit_rate_low_quartile": 0.18032786885245902,
+      "hit_rate_high_quartile": 0.18032786885245902
+    },
+    "villein_large": {
+      "spearman": 0.054920899991208735,
+      "hit_rate_low_quartile": 0.2786885245901639,
+      "hit_rate_high_quartile": 0.16393442622950818
+    },
+    "villein_mid": {
+      "spearman": 0.07502021130735848,
+      "hit_rate_low_quartile": 0.2786885245901639,
+      "hit_rate_high_quartile": 0.21311475409836064
+    },
+    "free_large": {
+      "spearman": 0.018081750581757587,
+      "hit_rate_low_quartile": 0.2786885245901639,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "free_mid": {
+      "spearman": 0.04278901557520256,
+      "hit_rate_low_quartile": 0.26229508196721313,
+      "hit_rate_high_quartile": 0.21311475409836064
+    },
+    "virgate_acres": {
+      "spearman": 0.08682406360396094,
+      "hit_rate_low_quartile": 0.22950819672131148,
+      "hit_rate_high_quartile": 0.19672131147540983
+    },
+    "landless_share0": {
+      "spearman": -0.18126752998138468,
+      "hit_rate_low_quartile": 0.14754098360655737,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "demesne_en": {
+      "spearman": 0.021262111739409114,
+      "hit_rate_low_quartile": 0.2459016393442623,
+      "hit_rate_high_quartile": 0.19672131147540983
+    },
+    "demesne_fr": {
+      "spearman": -0.11600545822598919,
+      "hit_rate_low_quartile": 0.16393442622950818,
+      "hit_rate_high_quartile": 0.2786885245901639
+    },
+    "villein_en": {
+      "spearman": 0.03468490862530746,
+      "hit_rate_low_quartile": 0.2786885245901639,
+      "hit_rate_high_quartile": 0.21311475409836064
+    },
+    "cens_fr": {
+      "spearman": 0.09033041688027361,
+      "hit_rate_low_quartile": 0.36065573770491804,
+      "hit_rate_high_quartile": 0.16393442622950818
+    },
+    "serf_share_villein": {
+      "spearman": 0.03433321249729006,
+      "hit_rate_low_quartile": 0.2459016393442623,
+      "hit_rate_high_quartile": 0.19672131147540983
+    },
+    "arbitrary_share_en": {
+      "spearman": -0.04771480136818869,
+      "hit_rate_low_quartile": 0.2459016393442623,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "partible_en": {
+      "spearman": 0.09941372418659766,
+      "hit_rate_low_quartile": 0.16393442622950818,
+      "hit_rate_high_quartile": 0.16393442622950818
+    },
+    "partible_fr": {
+      "spearman": 0.0673298165080546,
+      "hit_rate_low_quartile": 0.19672131147540983,
+      "hit_rate_high_quartile": 0.19672131147540983
+    },
+    "dues_share_en": {
+      "spearman": -0.08010430115796728,
+      "hit_rate_low_quartile": 0.18032786885245902,
+      "hit_rate_high_quartile": 0.19672131147540983
+    },
+    "dues_share_fr": {
+      "spearman": -0.01151294819071338,
+      "hit_rate_low_quartile": 0.22950819672131148,
+      "hit_rate_high_quartile": 0.16393442622950818
+    },
+    "labour_service_en": {
+      "spearman": 0.04023452664536853,
+      "hit_rate_low_quartile": 0.21311475409836064,
+      "hit_rate_high_quartile": 0.22950819672131148
+    },
+    "labour_service_fr": {
+      "spearman": -0.020548111479513003,
+      "hit_rate_low_quartile": 0.2786885245901639,
+      "hit_rate_high_quartile": 0.3114754098360656
+    },
+    "villein_free_rent": {
+      "spearman": -0.18767231631272702,
+      "hit_rate_low_quartile": 0.2459016393442623,
+      "hit_rate_high_quartile": 0.29508196721311475
+    },
+    "fine_mult_arb": {
+      "spearman": 0.07287372252603651,
+      "hit_rate_low_quartile": 0.29508196721311475,
+      "hit_rate_high_quartile": 0.19672131147540983
+    },
+    "fine_mult_fixed": {
+      "spearman": -0.03849726201300417,
+      "hit_rate_low_quartile": 0.14754098360655737,
+      "hit_rate_high_quartile": 0.26229508196721313
+    },
+    "theta_a": {
+      "spearman": 0.08016672518068962,
+      "hit_rate_low_quartile": 0.18032786885245902,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "arrears_normal": {
+      "spearman": 0.03589748506668531,
+      "hit_rate_low_quartile": 0.2786885245901639,
+      "hit_rate_high_quartile": 0.22950819672131148
+    },
+    "default_rate": {
+      "spearman": -0.1655036282433241,
+      "hit_rate_low_quartile": 0.21311475409836064,
+      "hit_rate_high_quartile": 0.36065573770491804
+    },
+    "tithe_rate": {
+      "spearman": 0.0063435863090655475,
+      "hit_rate_low_quartile": 0.26229508196721313,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "church_land_share": {
+      "spearman": -0.036941557446727676,
+      "hit_rate_low_quartile": 0.19672131147540983,
+      "hit_rate_high_quartile": 0.14754098360655737
+    },
+    "alms_share": {
+      "spearman": -0.02989825088296394,
+      "hit_rate_low_quartile": 0.21311475409836064,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "subsidy_freq": {
+      "spearman": -0.06988838543937374,
+      "hit_rate_low_quartile": 0.22950819672131148,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "subsidy_rate": {
+      "spearman": 0.026174025527345834,
+      "hit_rate_low_quartile": 0.2786885245901639,
+      "hit_rate_high_quartile": 0.18032786885245902
+    },
+    "tax_exempt": {
+      "spearman": 0.03140989143320113,
+      "hit_rate_low_quartile": 0.2459016393442623,
+      "hit_rate_high_quartile": 0.21311475409836064
+    },
+    "clerical_tenth": {
+      "spearman": -0.10859576752886163,
+      "hit_rate_low_quartile": 0.21311475409836064,
+      "hit_rate_high_quartile": 0.21311475409836064
+    },
+    "poll_days": {
+      "spearman": 0.058348917239007085,
+      "hit_rate_low_quartile": 0.3114754098360656,
+      "hit_rate_high_quartile": 0.16393442622950818
+    },
+    "herd_days_sheep": {
+      "spearman": -0.10526403831611213,
+      "hit_rate_low_quartile": 0.19672131147540983,
+      "hit_rate_high_quartile": 0.29508196721311475
+    },
+    "conv_hurdle": {
+      "spearman": 0.0877118719271232,
+      "hit_rate_low_quartile": 0.29508196721311475,
+      "hit_rate_high_quartile": 0.19672131147540983
+    },
+    "ale_max": {
+      "spearman": -0.06697893638033423,
+      "hit_rate_low_quartile": 0.18032786885245902,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "fatten_bu": {
+      "spearman": -0.04856017767590568,
+      "hit_rate_low_quartile": 0.2459016393442623,
+      "hit_rate_high_quartile": 0.29508196721311475
+    },
+    "feed_conv": {
+      "spearman": 0.16499770805916916,
+      "hit_rate_low_quartile": 0.29508196721311475,
+      "hit_rate_high_quartile": 0.11475409836065574
+    },
+    "urban_share": {
+      "spearman": 0.0058552101312966095,
+      "hit_rate_low_quartile": 0.22950819672131148,
+      "hit_rate_high_quartile": 0.26229508196721313
+    },
+    "urban_fert": {
+      "spearman": 0.008288115016874037,
+      "hit_rate_low_quartile": 0.16393442622950818,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "urban_excess_death": {
+      "spearman": -0.17613203211206332,
+      "hit_rate_low_quartile": 0.19672131147540983,
+      "hit_rate_high_quartile": 0.22950819672131148
+    },
+    "urban_prod": {
+      "spearman": -0.01928943102135329,
+      "hit_rate_low_quartile": 0.19672131147540983,
+      "hit_rate_high_quartile": 0.26229508196721313
+    },
+    "town_days": {
+      "spearman": -0.02236901614232234,
+      "hit_rate_low_quartile": 0.22950819672131148,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "mig_resp": {
+      "spearman": -0.1797868974424344,
+      "hit_rate_low_quartile": 0.11475409836065574,
+      "hit_rate_high_quartile": 0.39344262295081966
+    },
+    "world_sd": {
+      "spearman": 0.057587588961883575,
+      "hit_rate_low_quartile": 0.26229508196721313,
+      "hit_rate_high_quartile": 0.21311475409836064
+    },
+    "world_rho": {
+      "spearman": 0.10115710882118971,
+      "hit_rate_low_quartile": 0.22950819672131148,
+      "hit_rate_high_quartile": 0.14754098360655737
+    },
+    "wool_value_share": {
+      "spearman": 0.08338951835378641,
+      "hit_rate_low_quartile": 0.2786885245901639,
+      "hit_rate_high_quartile": 0.19672131147540983
+    },
+    "lord_share_import": {
+      "spearman": -0.08150700566855175,
+      "hit_rate_low_quartile": 0.19672131147540983,
+      "hit_rate_high_quartile": 0.21311475409836064
+    },
+    "lord_share_service": {
+      "spearman": -0.07629317177071611,
+      "hit_rate_low_quartile": 0.21311475409836064,
+      "hit_rate_high_quartile": 0.29508196721311475
+    },
+    "dairy_bu_acre": {
+      "spearman": 0.2941122110568509,
+      "hit_rate_low_quartile": 0.4098360655737705,
+      "hit_rate_high_quartile": 0.08196721311475409
+    },
+    "dairy_days_acre": {
+      "spearman": -0.054092251689580734,
+      "hit_rate_low_quartile": 0.22950819672131148,
+      "hit_rate_high_quartile": 0.2786885245901639
+    },
+    "brew_days_bu": {
+      "spearman": -0.033400932157939996,
+      "hit_rate_low_quartile": 0.22950819672131148,
+      "hit_rate_high_quartile": 0.26229508196721313
+    },
+    "maint_days_acre": {
+      "spearman": -0.02288921633167522,
+      "hit_rate_low_quartile": 0.2459016393442623,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "maint_loss": {
+      "spearman": 0.06288383888971866,
+      "hit_rate_low_quartile": 0.26229508196721313,
+      "hit_rate_high_quartile": 0.21311475409836064
+    },
+    "risk_free_rate": {
+      "spearman": -0.03144293944523061,
+      "hit_rate_low_quartile": 0.2459016393442623,
+      "hit_rate_high_quartile": 0.26229508196721313
+    },
+    "marr_age_ready": {
+      "spearman": -0.008402763058605928,
+      "hit_rate_low_quartile": 0.16393442622950818,
+      "hit_rate_high_quartile": 0.22950819672131148
+    },
+    "status_weight_customary": {
+      "spearman": -0.062407702716405083,
+      "hit_rate_low_quartile": 0.16393442622950818,
+      "hit_rate_high_quartile": 0.2786885245901639
+    },
+    "c_court": {
+      "spearman": 0.04443284817355766,
+      "hit_rate_low_quartile": 0.2459016393442623,
+      "hit_rate_high_quartile": 0.2786885245901639
+    },
+    "lease_mean_en": {
+      "spearman": -0.05849049329054077,
+      "hit_rate_low_quartile": 0.29508196721311475,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "lease_mean_fr": {
+      "spearman": 0.03432709249506238,
+      "hit_rate_low_quartile": 0.22950819672131148,
+      "hit_rate_high_quartile": 0.19672131147540983
+    },
+    "pi_mu_quiet": {
+      "spearman": 0.11057089624780853,
+      "hit_rate_low_quartile": 0.3114754098360656,
+      "hit_rate_high_quartile": 0.18032786885245902
+    },
+    "pi_mu_high": {
+      "spearman": -0.015691685711773925,
+      "hit_rate_low_quartile": 0.21311475409836064,
+      "hit_rate_high_quartile": 0.21311475409836064
+    },
+    "pi_sd": {
+      "spearman": -0.09055400096165822,
+      "hit_rate_low_quartile": 0.22950819672131148,
+      "hit_rate_high_quartile": 0.2786885245901639
+    },
+    "pi_regime_years": {
+      "spearman": 0.028013290196838212,
+      "hit_rate_low_quartile": 0.22950819672131148,
+      "hit_rate_high_quartile": 0.21311475409836064
+    },
+    "lord_maint": {
+      "spearman": -0.09169191337585837,
+      "hit_rate_low_quartile": 0.19672131147540983,
+      "hit_rate_high_quartile": 0.32786885245901637
+    },
+    "F_l0": {
+      "spearman": -0.0312430193724597,
+      "hit_rate_low_quartile": 0.21311475409836064,
+      "hit_rate_high_quartile": 0.22950819672131148
+    },
+    "S_v0": {
+      "spearman": 0.11201970477517485,
+      "hit_rate_low_quartile": 0.26229508196721313,
+      "hit_rate_high_quartile": 0.22950819672131148
+    },
+    "C_l": {
+      "spearman": -0.021547711843367557,
+      "hit_rate_low_quartile": 0.19672131147540983,
+      "hit_rate_high_quartile": 0.2459016393442623
+    },
+    "s_enc": {
+      "spearman": 0.01680879011839995,
+      "hit_rate_low_quartile": 0.2786885245901639,
+      "hit_rate_high_quartile": 0.22950819672131148
+    },
+    "enclosure_year": {
+      "spearman": 0.05450555584002346,
+      "hit_rate_low_quartile": 0.2786885245901639,
+      "hit_rate_high_quartile": 0.26229508196721313
+    }
+  },
+  "error_examples": [
+    {
+      "run_id": "E2-lhs-101",
+      "error": "RuntimeError: non-positive reference population: pop_start=5339.0, pop0=0.0 | 449040/model-sweep~g2/skills/sweep/scripts/run_shard.py\", line 48, in _one\n    res = _RUN(dict(r[\"params\"]))\n  File \"/home/claude/terra2/sweep-noplague/specs/../model.py\", line 177, in run\n    return summarise(m, cfg.years"
+    },
+    {
+      "run_id": "E2-lhs-119",
+      "error": "RuntimeError: non-positive reference population: pop_start=5579.0, pop0=0.0 | 449040/model-sweep~g2/skills/sweep/scripts/run_shard.py\", line 48, in _one\n    res = _RUN(dict(r[\"params\"]))\n  File \"/home/claude/terra2/sweep-noplague/specs/../model.py\", line 177, in run\n    return summarise(m, cfg.years"
+    },
+    {
+      "run_id": "E2-lhs-30",
+      "error": "RuntimeError: non-positive reference population: pop_start=5279.0, pop0=0.0 | 449040/model-sweep~g2/skills/sweep/scripts/run_shard.py\", line 48, in _one\n    res = _RUN(dict(r[\"params\"]))\n  File \"/home/claude/terra2/sweep-noplague/specs/../model.py\", line 177, in run\n    return summarise(m, cfg.years"
+    },
+    {
+      "run_id": "E2-lhs-25",
+      "error": "RuntimeError: non-positive reference population: pop_start=5354.0, pop0=0.0 | 449040/model-sweep~g2/skills/sweep/scripts/run_shard.py\", line 48, in _one\n    res = _RUN(dict(r[\"params\"]))\n  File \"/home/claude/terra2/sweep-noplague/specs/../model.py\", line 177, in run\n    return summarise(m, cfg.years"
+    },
+    {
+      "run_id": "E2-lhs-211",
+      "error": "RuntimeError: non-positive reference population: pop_start=5397.0, pop0=0.0 | 449040/model-sweep~g2/skills/sweep/scripts/run_shard.py\", line 48, in _one\n    res = _RUN(dict(r[\"params\"]))\n  File \"/home/claude/terra2/sweep-noplague/specs/../model.py\", line 177, in run\n    return summarise(m, cfg.years"
+    }
+  ]
+}
