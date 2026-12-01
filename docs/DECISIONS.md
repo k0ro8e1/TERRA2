@@ -294,3 +294,12 @@ fixed age, where the model has its own realised value. One commit each:
 0–3) fails after items 2, 4 and 5, and passed after 1 and 3. Over 12 seeds the effect was −0.93 ± 0.47 bu/acre
 before D-25 and +0.40 ± 0.83 after item 2. It is a weak, seed-sensitive pattern. The test is left unchanged and
 reported, not loosened.
+
+**D-25 effect** (the same 600 no-plague draws as D-23, run as two halves of 300, one per core; table in
+`docs/results/AF2_compare.md`):
+- Viability: all draws 0.833 → 0.830 (8 lost, 6 gained); in the 2.9–4.5 window 0.978 → 0.965 (275/285). The
+  differences are within noise.
+- All 10 in-window failures (2 in burn-in, 8 in the run) have settled yield:seed of 2.96–3.09, at the floor of
+  the window.
+- Centre: 10/10 viable, marriage age 23.6–24.3, never married 3.5–4.3%.
+- Prior medians: marriage age 22.2 → 23.2; single adults 15+ 0.20.
