@@ -61,6 +61,27 @@ def plot_horizon(m):
     return np.where(hungry, Hh * p.h_s, Hh)
 
 
+def manure_decision(m):
+    """B6h: 1 where a household applies its manure (the discounted yield gain over its horizon beats the carting
+    cost), else 0. No side effects (D-25 (4) uses it to start the soil at the manuring actually done)."""
+    p, P, H = m.p, m.P, m.H
+    n = H.cap
+    Hp = plot_horizon(m)
+    hold = P.holder >= 0
+    hi = np.where(hold, P.holder, 0)
+    ara = P.use == USE_ARABLE
+    K = p.K_N
+    dYdN = ymax_of(m) * K / (P.N + K) ** 2 * p.peasant_yield_ratio
+    ann = annuity(m, Hp)
+    w_shadow = m.pc / m.pg / p.second_good_labour
+    manN = H.oxen * p.manure_N_ox + H.sheep * p.manure_N_sheep
+    per_ha = np.where(m.A_ara > 0, manN / np.maximum(m.A_ara / A2H, EPS), 0.0)
+    gain_plot = np.where(hold & ara, per_ha[hi] * dYdN * P.area * (1.0 - p.fallow_real) * ann, 0.0)
+    benefit = np.bincount(hi, gain_plot, n)
+    cost = p.c_m * (H.oxen * p.manure_t_ox + H.sheep * p.manure_t_sheep) * w_shadow
+    return (benefit >= cost).astype(float)
+
+
 def manure_effort(m):
     """B6h: apply manure when the discounted yield gain over H beats the carting cost; also set the
     soil-mining flags (crop a fallow plot when hungry and the future loss is worth less than the crop)."""

@@ -277,6 +277,17 @@ class Model:
         self.C_l = p.C_l
         if self.lords_on:
             inst.init_lords(self)
+        # D-25 (4): start the soil at the steady state of the manuring actually done. Only households whose
+        # discounted gain beats the carting cost manure, and lords' demesnes start without herds; the manure that
+        # is applied, spread over all arable, replaces the herds-at-target assumption. A few passes reach the
+        # fixed point (the decision depends on N through the marginal yield).
+        ara_ha = float((P.area * (P.use == USE_ARABLE)).sum()) * H2A
+        for _ in range(int(CONST["soil_fixpoint_passes"])):
+            eff = inst.manure_decision(self)
+            applied = float((eff * (H.oxen * p.manure_N_ox + H.sheep * p.manure_N_sheep))[idx].sum()
+                            + (self.Lr.oxen * p.manure_N_ox + self.Lr.sheep * p.manure_N_sheep).sum())
+            self.N_eq = self._soil_equilibrium(applied / max(ara_ha, EPS))
+            P.N[:] = self.N_eq[P.quality]
         # weather and plague state ----------------------------------------------------------
         self.z = 0.0
         self.bad = False
@@ -308,14 +319,16 @@ class Model:
         self.pending_parent = np.zeros(0, dtype=np.int64)
         inst.after_burn_in(self)
 
-    def _soil_equilibrium(self):
-        """Steady-state available N per quality class under the rotation, with herds at target."""
+    def _soil_equilibrium(self, manure_ha=None):
+        """Steady-state available N per quality class under the rotation. Manure is herds at target unless the
+        manure actually applied per arable hectare is given (D-25 (4))."""
         p = self.p
         f = p.fallow_real
-        ox_per_acre = p.oxen_per_team / p.acres_per_team
-        pasture_per_arable = (1.0 - p.arable_share) / max(p.arable_share, EPS)
-        sheep_per_acre = max(pasture_per_arable - ox_per_acre * p.pasture_per_ox, 0.0) * p.sheep_per_acre
-        manure_ha = (ox_per_acre * p.manure_N_ox + sheep_per_acre * p.manure_N_sheep) * A2H
+        if manure_ha is None:
+            ox_per_acre = p.oxen_per_team / p.acres_per_team
+            pasture_per_arable = (1.0 - p.arable_share) / max(p.arable_share, EPS)
+            sheep_per_acre = max(pasture_per_arable - ox_per_acre * p.pasture_per_ox, 0.0) * p.sheep_per_acre
+            manure_ha = (ox_per_acre * p.manure_N_ox + sheep_per_acre * p.manure_N_sheep) * A2H
         inputs = (p.b_N + p.a_f * f + p.a_l * p.legume_share_spring * (1.0 - f) * (1.0 - p.winter_share)
                   + manure_ha)
         ymax = np.array([p.Y_max_q1, p.Y_max_q2, p.Y_max_q3]) * p.peasant_yield_ratio
