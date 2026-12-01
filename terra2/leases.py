@@ -115,8 +115,11 @@ def auction(m, offered, kind):
     if pool.size == 0:
         return order
     K = min(int(p.K_bid), pool.size)
-    idx = np.argsort(rng.random((order.size, pool.size)), axis=1)[:, :K] if pool.size <= K * CONST["per_100"] \
-        else rng.integers(0, pool.size, (order.size, K))
+    # K distinct random bidders per plot (argpartition: linear time, same distribution as a full shuffle)
+    idx = np.argpartition(rng.random((order.size, pool.size)), K - 1, axis=1)[:, :K] \
+        if pool.size <= K * CONST["per_100"] and K < pool.size else \
+        (np.argsort(rng.random((order.size, pool.size)), axis=1)[:, :K] if pool.size <= K
+         else rng.integers(0, pool.size, (order.size, K)))
     who = pool[idx]
     # postplague-basics: a bidder bids on at most w_max plots (as many as it may win), so the number of bidders
     # per plot falls when plots are plentiful relative to bidders; unbid plots go to negotiation or stay vacant.

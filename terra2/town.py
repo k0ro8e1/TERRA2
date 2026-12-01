@@ -37,18 +37,26 @@ def init_town(m):
                           deaths=0.0, mig_in=0.0, mig_out=0.0, cover=1.0, y_u=0.0, y_r=0.0)
 
 
+def _ratios(m):
+    """The countryside's workers and adult equivalents per person, cached for the quarter (speed)."""
+    key = (m.year, getattr(m, "quarter", None), m.H.n)
+    c = getattr(m, "_town_ratio_cache", None)
+    if c is None or c[0] != key:
+        H = m.H
+        live = np.flatnonzero(H.alive[: H.n])
+        pers = max(float(H.persons()[live].sum()), 1.0)
+        c = (key, float(m._workers(live).sum()) / pers, float(m._ae(live).sum()) / pers)
+        m._town_ratio_cache = c
+    return c[1], c[2]
+
+
 def _workers(m):
     """Working townspeople: the countryside's ratio of workers to persons."""
-    H = m.H
-    live = np.flatnonzero(H.alive[: H.n])
-    pers = float(H.persons()[live].sum())
-    return m.T.pop * (float(m._workers(live).sum()) / max(pers, 1.0))
+    return m.T.pop * _ratios(m)[0]
 
 
 def _ae(m):
-    H = m.H
-    live = np.flatnonzero(H.alive[: H.n])
-    return m.T.pop * float(m._ae(live).sum()) / max(float(H.persons()[live].sum()), 1.0)
+    return m.T.pop * _ratios(m)[1]
 
 
 def ale_want(m):
