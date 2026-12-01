@@ -250,7 +250,7 @@ _STRUCT = [
 CONST = {
     "quarters": 4, "subwindows": 2, "ha_per_acre": 0.4047, "acres_per_ha": 2.4711,
     "Q1": 0, "Q2": 1, "Q3": 2, "Q4": 3, "per_100": 100, "years_per_century": 100, "bisect_iter": 60,
-    "phi1": 0.6180339887, "phi2": 0.4142135624, "z90": 1.645, "life_table_age": 25, "plough_quarters": 2, "abort_floor": 0.5,
+    "phi1": 0.6180339887, "phi2": 0.4142135624, "z90": 1.645, "life_table_age": 25, "celib_top_age": 80, "plough_quarters": 2, "abort_floor": 0.5,
     "h7_mult": 1.8, "kg_per_t": 1000, "days_per_year": 365, "tiny": 1e-3, "eps": 1e-12, "n_hh_default": 2000, "years_default": 600, "ledger_tol": 1e-9, "h8_window": 11, "min_obs": 5, "ci_lo": 2.5, "ci_hi": 97.5, "z95": 1.96, "z80": 0.8416, "h3_year": 300, "h6_tol": 0.08, "h7_years": 100,
     "h8_small": 0.1, "h11_years": 250, "h11_en": 2.0, "h11_fr": 1.5, "cyc_window": 25, "cyc_gap": 100, "hash_len": 16, "mde_base_rate": 0.05, "struct_sens": 0.1, "sobol_seeds": 3,
 }
@@ -329,9 +329,6 @@ _EV = [
     ("basket_grain", "B3", 11.0, 8.0, 14.0, "bu/AE/yr", "B", "SRC-A §11: derived"),
     # demography (SRC-D §1)
     ("marr_age_peasant", "D1", 26.0, 24.0, 27.0, "yr (female)", "B", "SRC-D §1: Levine pp. 105, 110"),
-    ("marr_age_prolet", "D2", 23.0, 21.0, 24.0, "yr (female)", "B", "SRC-D §1: Levine p. 110"),
-    ("celibacy_peasant", "D1", 0.10, 0.05, 0.16, "share", "B", "SRC-D §1: Levine; Cardiff model 0.13-0.16"),
-    ("celibacy_prolet", "D2", 0.05, 0.03, 0.08, "share", "C", "SRC-D §1: Levine"),
     ("tfr_marital_peasant", "D1", 4.75, 4.25, 5.25, "births/marriage", "B", "SRC-D §1: Levine p. 106"),
     ("tfr_marital_prolet", "D2", 5.90, 5.4, 6.4, "births/marriage", "B", "SRC-D §1: Levine p. 110"),
     ("marriage_break_loss", "D1", 0.1667, 0.14, 0.2, "share of births", "B", "SRC-D §1: Levine p. 108 (applied correctly: 4.75 → 3.96)"),
@@ -376,6 +373,7 @@ _EV = [
     ("arrears_normal", "A3b", 0.06, 0.03, 0.10, "share of dues", "C", "SRC-D §4"),
     ("default_rate", "A3b", 0.02, 0.005, 0.05, "write-off share", "C", "SRC-D §4"),
     ("risk_free_rate", "A3b", 0.10, 0.05, 0.15, "per yr", "C", "Nicolussi-Köhler (Tirol 1287-1471) WP: risk-free loans assumed ≈10%, trade loans 20-28% (fn 39: Clark 1988, 2005; Bell/Brooks/Moore 2009); bounds argued"),
+    ("celibacy_vocation", "D1", 0.03, 0.01, 0.05, "share of a cohort", "C", "D-23: never marrying whatever niches or wages (religious vocation, disability, choice); clergy and religious were roughly 1.5-3% of later-medieval English adults (Russell 1948, clerical poll taxes 1377-81), plus other non-marriage; bounds argued"),
     ("marr_min_age", "D1", 17.0, 16.0, 18.0, "yr (female)", "C", "D-22: youngest age at which marriage starts; English brides under 18 were few (Wrigley et al. 1997, family reconstitution; Hanawalt 1986: peasant marriage from the late teens); bounds argued, below marr_age_ready's lower bound"),
     ("marr_age_ready", "D1", 20.0, 19.0, 22.0, "yr (female)", "B", "age at marriage where land is abundant: colonial America ≈20 vs England 25-26 (Haines 1996; Wells 1992)"),
     ("status_weight_customary", "I22", 0.5, 0.3, 0.7, "", "C", "spec convention; no source"),
@@ -406,6 +404,9 @@ _DIAG = [
     ("m1_work", "A2", 0.5, "share of maintenance", "SRC-A §8: implied by m0 ((1-m0)/m0); kept as a check"),
     ("replacement_peasant", "D1", 1.2, "per generation", "SRC-D flag: Levine p. 108 corrected (printed 1.15)"),
     ("replacement_prolet", "D2", 1.58, "per generation", "Levine p. 111"),
+    ("marr_age_prolet", "D2", 23.0, "yr (female)", "D-23 check, no longer an input: Levine p. 110 (range 21-24); early-modern, contested for the medieval period (docs/THEORY_NOTES.md)"),
+    ("celibacy_peasant", "D1", 0.10, "share never married", "D-23 check on never_married, no longer an input: Levine; Cardiff model 0.13-0.16 (range 0.05-0.16)"),
+    ("celibacy_prolet", "D2", 0.05, "share never married", "D-23 check, no longer an input: Levine (range 0.03-0.08)"),
     ("laslett_hh_size", "H10", 4.75, "persons", "Laslett 1969: '4.75 or a little below' (SRC-D §8)"),
     ("chippenham_half_virgate", "H7", 15.0, "acres", "B82 p. 305"),
     ("chippenham_27ac_share_1540", "H7", 22 / 42, "share", "B82 p. 305"),

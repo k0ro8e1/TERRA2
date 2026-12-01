@@ -195,7 +195,7 @@ class Model:
                 else:
                     is_dem[c] = True
         # households --------------------------------------------------------------------------
-        H = Households(int(nh * CONST["quarters"]), cage_w=CA.width(p))
+        H = Households(int(nh * CONST["quarters"]), cage_w=CA.width(p), celage_w=CA.celib_width(p))
         idx = H.add(nh)
         H.adults[idx] = 2
         H.children[idx] = rng.poisson(p.init_children, nh)
@@ -432,7 +432,7 @@ class Model:
                    "flights", "bindings", "withholds", "conversions", "exits", "leases_comp", "sown_area",
                    "missed", "labour_used_share", "byemp_days", "celibacy", "hh_size", "harvest", "stocks_pre",
                    "pg_post", "mkt_land_nd", "wage_share_nd", "dues_real_acre", "binding_serf", "wage_income_landless", "yield_seed",
-                   "marr_age", "niche_avail", "celib_share")
+                   "marr_age", "niche_avail", "celib_share", "never_married", "single_adults")
 
     def run(self, years=None):
         years = years or self.cfg.years
@@ -964,14 +964,28 @@ class Model:
         self.dstats["base"] += float((kc_ * h_y / _tot).sum())
         self.dstats["famine"] += float((kc_ * fam / _tot).sum())
         self.dstats["plague"] += float((kc_ * plague / _tot).sum())
-        kill(H.celibs, np.where(old, h_o, h_y))
+        # D-23: celibates die by their own age (young-adult rate below fecund_end_age, older-adult rate from it)
+        _py = 1.0 - (1.0 - h_y) * (1.0 - fam) * (1.0 - plague)
+        _po = 1.0 - (1.0 - h_o) * (1.0 - fam) * (1.0 - plague)
+        _hf = np.broadcast_to(np.asarray(fam, float), (alive.size,))
+        k_ce = CA.kill_celibs(H, alive, _py, _po, CA.width(p), rng)
+        np.add.at(dc, cat, k_ce)
+        _tot = np.maximum(h_o + _hf + plague, EPS)   # cause shares at the older rate (diagnostic only)
+        self.dstats["base"] += float((k_ce * h_o / _tot).sum())
+        self.dstats["famine"] += float((k_ce * _hf / _tot).sum())
+        self.dstats["plague"] += float((k_ce * plague / _tot).sum())
         kill(H.adults, np.where(old, h_o, h_y))
         # children come of age
         up = rng.binomial(H.children[alive], 1.0 / p.cand_entry_age)
         H.children[alive] -= up
         # D-22: candidates age a year (the unmarried at the end of fecundity become celibates), then entrants join
         self.aged_out = float(CA.age_one_year(H, alive).sum())
-        CA.add_entrants(H, alive, up)
+        # D-23: a share celibacy_vocation of those coming of age will never marry whatever the means (religious
+        # vocation, disability, choice): they join as celibates, not candidates
+        voc = rng.binomial(up, p.celibacy_vocation)
+        CA.to_celibate(H, alive, voc[:, None])
+        self.vocation = float(voc.sum())
+        CA.add_entrants(H, alive, up - voc)
         self.births_by_cat, self.deaths_by_cat = bc, dc
         # household formation: niche channel (holders), wage channel (anyone), celibacy
         inst.formation(self, alive)
@@ -1103,6 +1117,14 @@ class Model:
         r["niche_avail"].append(float(getattr(self, "niche_avail", np.nan)))
         fs = getattr(self, "form_stats", (0.0, 0.0, 0.0))
         r["celib_share"].append(fs[2] / max(sum(fs), 1.0))
+        # D-23 cohort measure: of candidates leaving the pool alive this year, the share who will never marry
+        # (vocation, or reaching fecund_end_age unmarried); comparable to "never married by 45-54"
+        unm = fs[2] + getattr(self, "aged_out", 0.0) + getattr(self, "vocation", 0.0)
+        r["never_married"].append(unm / max(unm + fs[0] + fs[1] + H.n_take, 1.0))
+        H.n_take = 0
+        # poll-tax-like stock: unmarried people aged cand_entry_age and over among all people of that age
+        sg = float(H.cands[live].sum() + H.celibs[live].sum())
+        r["single_adults"].append(sg / max(sg + float(H.adults[live].sum()), 1.0))
         r["yield_seed"].append(float(self.flow["harvest"]) / max(float(self.flow["seed"]), EPS))
         r["stocks_pre"].append(getattr(self, "stocks_pre", 0.0))
         r["pg_post"].append(getattr(self, "pg_post", self.pg))

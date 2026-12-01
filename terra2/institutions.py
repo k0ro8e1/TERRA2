@@ -207,13 +207,13 @@ def formation(m, alive):
     abundant, marr_age_ready); they marry at that rate only as far as niches open, so the hazard is
     h_ready × min(1, niches ÷ ready couples)^eta_n. The mean age at marriage then follows from land: early where
     niches are plentiful, late (and more celibacy, through the competing hazard) where they are scarce.
-    marr_age_peasant is no longer an input to this channel; it is a check on the emergent pre-plague age."""
+    marr_age_peasant is no longer an input to this channel; it is a check on the emergent pre-plague age.
+    D-23: the wage channel shares the readiness hazard; chosen celibacy is vocation only."""
     H, p, rng = m.H, m.p, m.rng["demography"]
     c = CA.ready(m, alive)   # D-22: only candidates of marriageable age (>= marr_min_age) seek a niche
-    holder = m.held_area[alive] > 0 if hasattr(m, "held_area") else np.ones(alive.size, bool)
-    h_bp = 1.0 / (p.marr_age_peasant - p.marr_min_age)
+    # D-23: one readiness hazard for everyone; the channels differ only in the means they need (a niche, or wages
+    # enough to keep a family). Levine's ages (marr_age_peasant, marr_age_prolet) are no longer inputs here.
     h_ready = 1.0 / (p.marr_age_ready - p.marr_min_age)   # D-22: readiness counts from the marriageable age
-    h_bw = 1.0 / (p.marr_age_prolet - p.marr_min_age)
     # anyone, holder's child or labourer's, can take up a niche when one opens
     demand = max(float(c.sum()) * h_ready, EPS)
     avail = min(1.0, _niche_supply(m, alive, h_ready) / demand)
@@ -221,10 +221,10 @@ def formation(m, alive):
     m.wage_opp, m.niche_avail = wopp, avail
     hn = np.full(alive.size, h_ready * avail ** p.eta_n)
     # readiness bounds all marriage: the wage channel only serves ready candidates the niche channel did not
-    hw = np.minimum(np.full(alive.size, h_bw * wopp ** p.eta_w), np.maximum(h_ready - hn, 0.0))
-    cel = np.where(holder, p.celibacy_peasant, p.celibacy_prolet)
-    base = np.where(holder, h_bp, h_bw)
-    hc = base * cel / (1.0 - cel)
+    hw = np.minimum(np.full(alive.size, h_ready * min(1.0, wopp) ** p.eta_w), np.maximum(h_ready - hn, 0.0))
+    # D-23: no chosen-celibacy hazard. Vocation is a type fixed on coming of age (model._demography), and scarcity
+    # produces celibacy only by keeping candidates waiting until the end of fecundity (candidates.age_one_year).
+    hc = np.zeros(alive.size)
     ht = hn + hw + hc
     # D-22: candidates have real ages; each age cell faces the household's hazards, and a couple's marriage age
     # is the partners' actual mean age (no longer 1/hazard, which could exceed a lifetime). No one marries below
@@ -258,7 +258,7 @@ def formation(m, alive):
     m.marr_age_obs = [np.nan, np.nan]
     H.cage[alive] = cg - k2
     H.cands[alive] -= k
-    H.celibs[alive] += kc
+    CA.to_celibate(H, alive, k2 - kn2 - kw2)   # D-23: celibates keep their ages
     new_ids = []
     for ks2, prolet in ((kn2, False), (kw2, True)):
         rows, cols = np.nonzero(ks2)
@@ -427,7 +427,7 @@ def succession(m):
     take_k = np.where((take_c == 0) & (take_e == 0), np.minimum(1, ch), 0)
     H.adults[gone] = take_c + take_e + take_k
     took = CA.take_k(H, gone, take_c, rng, CA.min_col(p))   # D-22: the heirs' actual ages (also lowers cands)
-    H.celibs[gone] -= take_e
+    CA.take_celib(H, gone[take_e > 0], rng)   # D-23
     H.children[gone] -= take_k
     H.formed[gone] = m.year
     heir_age = np.array([p.cand_entry_age + t.mean() if t.size == 2 else marr_age_now(m) for t in took])

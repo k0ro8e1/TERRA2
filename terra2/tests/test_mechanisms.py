@@ -33,3 +33,14 @@ def test_seniority_raises_marriage_age():
     a = _run(years=80, seniority=True).series()["marr_age"]
     b = _run(years=80, seniority=False).series()["marr_age"]
     assert np.nanmean(a) > np.nanmean(b)
+
+
+def test_celibates_aged_and_cohort_measure():
+    """D-23: celibates carry ages (row totals match), and the never-married share is a share."""
+    from terra2 import candidates as CA
+    m = _run(years=60)
+    assert CA.check(m.H) == 0.0
+    nm = np.asarray(m.series()["never_married"], float)
+    nm = nm[np.isfinite(nm)]
+    assert nm.size and ((nm >= 0) & (nm <= 1)).all()
+    assert all(v <= 1e-9 for v in m.ledger_res.values())

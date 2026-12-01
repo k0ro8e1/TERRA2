@@ -31,7 +31,7 @@ _HH_FLOAT = ("grain", "cloth", "oxen", "sheep", "arrears", "kappa", "sigma", "dc
 class Households:
     """Growable structure-of-arrays. Index i is stable until ``compact`` is called."""
 
-    def __init__(self, cap: int, cage_w: int):
+    def __init__(self, cap: int, cage_w: int, celage_w: int):
         self.n = 0
         self.alive = np.zeros(cap, dtype=bool)
         for f in _HH_INT:
@@ -40,6 +40,9 @@ class Households:
             setattr(self, f, np.zeros(cap))
         # D-22: candidates by single year of age, column a = age cand_entry_age + a; cands is the row total
         self.cage = np.zeros((cap, cage_w), dtype=np.int64)
+        # D-23: celibates by single year of age from cand_entry_age; the last column is open (that age and over)
+        self.celage = np.zeros((cap, celage_w), dtype=np.int64)
+        self.n_take = 0   # candidates taken into marriages outside formation this year (cohort measure)
 
     @property
     def cap(self):
@@ -56,6 +59,9 @@ class Households:
         c = np.zeros((new, self.cage.shape[1]), dtype=np.int64)
         c[:old] = self.cage
         self.cage = c
+        c = np.zeros((new, self.celage.shape[1]), dtype=np.int64)
+        c[:old] = self.celage
+        self.celage = c
 
     def ensure(self, cap: int):
         if cap > self.cap:
@@ -68,6 +74,7 @@ class Households:
         for f in ("alive",) + _HH_INT + _HH_FLOAT:
             getattr(self, f)[idx] = 0
         self.cage[idx] = 0
+        self.celage[idx] = 0
         self.alive[idx] = True
         self.n += k
         return idx
@@ -87,6 +94,8 @@ class Households:
             a[keep.size: self.n] = 0
         self.cage[: keep.size] = self.cage[keep]
         self.cage[keep.size: self.n] = 0
+        self.celage[: keep.size] = self.celage[keep]
+        self.celage[keep.size: self.n] = 0
         self.n = keep.size
         return remap
 
