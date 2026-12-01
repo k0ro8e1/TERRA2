@@ -367,3 +367,37 @@ The region trades with a world whose prices are exogenous; the region is a price
   - Upkeep left undone costs up to `maint_loss` (10%, C) of next year's crop, in proportion to the share undone.
     That penalty is what makes hiring rational.
 - **New records:** `spoil_share`, `export_share`, `import_share`, `arable_share`, `dairy_share`.
+
+## D-21 Extraction follows the lord's demand (branch `lord-demand`; pre-decision state is `year-round-work`)
+**User's point.** Lords taking so much that grain rots while people starve is irrational. Extraction should be
+the lord's demand (consumption + stock) split among its tenants.
+
+**What the accounts showed (arm (a), centre, years 50–150).** Lords' grain came mostly from the **demesne**, not
+dues:
+- demesne harvest ≈ 49% of the region's harvest, worked with hired labour (wage bill ≈ 38k bu a year);
+- tithe 14k bu, rents 10k bu, dues only 1.5k bu (0.8% of the harvest).
+So the excess was demesne production beyond the lord's needs, not overtaxation.
+
+**Rule (provisional).**
+- **Demand.** A lord wants its consumption, `demand_c`: its household's customary level of living, fixed in grain
+  at its starting income. It also wants its stock: the operating reserve of a year's upkeep, demesne seed and
+  wage bill.
+- **Dues.** Dues are the need left after other income (demesne net, rents, tithe), split over tenants by acreage.
+  - Dues above the need are remitted at once.
+  - Short of the need, a lord may levy. L-levy is now only of value when there is a need, and meets custom and
+    resistance as before.
+  - The sourced `dues_share_*` sets the starting level only; afterwards extraction is emergent.
+- **Demesne.** A satiated lord, whose income exceeds its demand, lets demesne whose rent covers in-hand net less
+  the lord's surplus share. Running a demesne through bailiffs and hired hands is only worth it while the income
+  is needed.
+
+**Effect (centre seeds 0 and 2).**
+- Lords' Michaelmas stocks are halved (≈ 0.45 of a harvest, against 0.9).
+- Grain exports before the plague are ≈ 11% of the harvest (was 20%). Spoilage is 6.6–7.6%.
+- The landless share before the plague falls from 0.49 to 0.30, as more land is leased to peasants. Output per
+  head falls (21 against 26), because peasants farm at 0.85 of demesne yields.
+
+**Tests.**
+- Withholding is now tested with fixed dues (`demand_extraction=False`). Lords levy only when short, so in a given
+  run there may be no withholding.
+- New test: dues after remission never exceed the need.

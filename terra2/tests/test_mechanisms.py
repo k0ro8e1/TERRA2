@@ -40,3 +40,10 @@ def test_town_migration_is_internal_and_closed():
     assert pop.migr_in.get("town", 0.0) == 0.0 and pop.migr_out.get("town", 0.0) == 0.0
     assert m.T.pop > 0 and town_moves >= 0
     assert all(v <= 1e-9 for v in m.ledger_res.values())
+
+
+def test_dues_do_not_exceed_lords_need():
+    m = _run(years=40)
+    dues, need = m.Lr.dues_after, m.Lr.dues_need
+    # after remission no lord takes more in dues than its need, beyond the levy step
+    assert (dues <= need * (1.0 + m.p.dues_step) * (1.0 + 1e-6) + 1e-6).all() or dues.sum() == 0

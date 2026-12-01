@@ -67,6 +67,7 @@ class Config:
     ua_scale: float = 1.0          # UA-rescaling invariance check
     trade_valve: bool = False      # island-valves: outside grain/cloth market at t0 terms less transport
     open_economy: bool = True      # D-14: exogenous world market (supersedes trade_valve)
+    demand_extraction: bool = True # D-21: dues follow the lord's demand (consumption + stock)
     migration_valve: bool = False  # island-valves: emigration of hungry landless, immigration to vacancies
     migration_mode: str = "both"   # island-split: "both", "out" (emigration only), "in" (immigration only)
     refill_uncap: bool = False     # refill-fix: niche availability above 1 raises the marriage hazard
