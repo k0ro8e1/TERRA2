@@ -204,3 +204,53 @@ alone moved it to about 22. Seniority gives 24–25 at the centre (Levine 24–2
 median marriage age in the first 50 years 22.2 (5–95%: 19.4–27.5); centre 23.6–24.2 over 10 seeds; median burn-in
 low point 0.54 → 0.72 of the start. The remaining in-window failures marry early (19–21, little celibacy) on thin
 margins: low seed rates (2.1–2.6 bu), heavy leaching or few legumes, with yield:seed drifting below 3.
+
+## D-23 Celibacy without Levine's ages (branch `af-ld-celibacy`; pre-decision state is `af-ld-candidate-age`)
+**Problems.**
+1. Celibates had no ages. They died at the young-adult rate whenever the household couple was still fertile, so
+   they lived too long and the celibacy stock was inflated.
+2. A chosen-celibacy hazard, base × cel ÷ (1 − cel), with base from Levine's marriage ages, was calibrated alone to
+   hit `celibacy_peasant`. D-22's ageing-out at `fecund_end_age` then double-counted celibacy where niches were
+   scarce. It also kept Levine's contested ages (`marr_age_peasant`, `marr_age_prolet`) as behavioural inputs.
+3. The reported `celib_share` was the celibacy share of the year's decisions, not a never-married share.
+
+**Decision.**
+1. Celibates are held by single year of age (`H.celage`, from `cand_entry_age` to `CONST celib_top_age` 80, the
+   last column open). They die at the young-adult rate below `fecund_end_age` and the older-adult rate from it, by
+   their own age. Inheritance, merging and celibate heirs carry the ages.
+2. There is no chosen-celibacy hazard. Celibacy has two sources:
+   - **Vocation:** a share `celibacy_vocation` (new ev, 0.03, range 0.01–0.05, grade C: clergy and religious
+     roughly 1.5–3% of adults) of those coming of age never marry, whatever the means.
+   - **Scarcity:** candidates still unmarried at `fecund_end_age` become celibates.
+3. The wage channel uses the same readiness hazard as the niche channel, h_ready × min(1, wage opportunity)^eta_w,
+   with the two capped together at h_ready. The channels differ only in the means they need.
+4. `marr_age_prolet`, `celibacy_peasant` and `celibacy_prolet` move from ev to checks (diag). `marr_age_peasant`
+   remains an input only where Levine's statistics are defined at his age: marital fertility per fertile year
+   (`tfr_marital_peasant` over 40 − 26), the young-adult hazard calibrated on `marriage_broken`, and the start-up
+   cohort. These are noted as remaining dependencies (`docs/THEORY_NOTES.md`).
+5. New records:
+   - `never_married`: of candidates leaving the pool alive in a year, the share who never marry (vocation plus
+     ageing out), comparable to the share never married by 45–54;
+   - `single_adults`: unmarried people aged 15 and over ÷ all people of those ages, a poll-tax-like stock
+     (1377–81).
+
+`celib_share` keeps its old meaning, the celibacy share of the year's decisions.
+
+**Rejected on the way.** Vocation as a constant hazard over 17–40 (calibrated as if the whole span were exposed)
+gave only about 1% never married at the centre, because candidates marry before the hazard accumulates. Vocation
+is a type, not a race against marriage, so it is fixed on coming of age.
+
+**Effect** (the same 600 no-plague draws as D-22, with `celibacy_vocation` drawn from its prior; tables in
+`docs/results/D23_compare.md`):
+- Viability, all draws: 0.84 → 0.83 (6 lost, 2 gained). In the yield:seed 2.9–4.5 window: 0.97 → 0.98 (269/275).
+  All 6 remaining in-window failures are at 2.9–3.4, and none of the 233 draws whose ratio stays in the window
+  through years 300–600 fails.
+- Centre (10 seeds): all viable; marriage age 23.3–24.1; never married about 4%; single adults 15+ 25–30%.
+- Prior, first 50 run years, median [5–95%]: never married 0.04 [0–0.18], single adults 0.26 [0–0.47],
+  celibate stock 0.04 [0–0.12]. 6% of draws exceed 0.16 never married and 4% exceed 0.25. These are the
+  scarce-niche corners (`eta_n` +0.31, `partible_en` −0.32).
+
+## Note (not a decision): contested marriage evidence and the EMP
+The marriage-age checks and D-12's split of servants by sex (women in pasture and dairy, men in arable; on the
+`lord-demand` lineage) carry assumptions of the European Marriage Pattern literature. They are provisional and not
+binding. See `docs/THEORY_NOTES.md`.
