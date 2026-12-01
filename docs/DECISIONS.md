@@ -196,7 +196,7 @@ splits became infertile: a demographic spiral in about a fifth of prior draws (`
 
 **Rejected on the way.** Real ages with a flat hazard from 15 gave a centre age of about 21–22: the pool is
 drained by deaths (about 3.6% a year) and succession, so the marrying are as young as the pool. A gate at 17
-alone moved it to about 22. Seniority gives 24–25 at the centre (Levine 24–27), celibacy 10–12%.
+alone moved it to about 22. Seniority gives 24–25 at the centre, celibacy 10–12%. That sits inside Levine's 24–27, but Levine is a check, not a target: medieval marriage ages are contested, and the EMP is a theory we are not committed to (`docs/THEORY_NOTES.md` §1).
 
 **Effect** (the same 600 no-plague draws as `AF_LORD_DEMAND_NOPLAGUE`, `marr_min_age` added from its prior; table in
 `docs/results/D22_compare.md`): all draws viable 0.79 → 0.84 (32 rescued, 1 lost); settled yield:seed 2.9–4.5
@@ -204,3 +204,9 @@ alone moved it to about 22. Seniority gives 24–25 at the centre (Levine 24–2
 median marriage age in the first 50 years 22.2 (5–95%: 19.4–27.5); centre 23.6–24.2 over 10 seeds; median burn-in
 low point 0.54 → 0.72 of the start. The remaining in-window failures marry early (19–21, little celibacy) on thin
 margins: low seed rates (2.1–2.6 bu), heavy leaching or few legumes, with yield:seed drifting below 3.
+
+
+## Note (not a decision): contested marriage evidence and the EMP
+The marriage-age checks (`marr_age_peasant`, `marr_age_prolet`) and D-12's split of servants by sex (women in pasture
+and dairy, men in arable) carry assumptions of the European Marriage Pattern literature. They are provisional and
+not binding. Code is unchanged; see `docs/THEORY_NOTES.md`.
