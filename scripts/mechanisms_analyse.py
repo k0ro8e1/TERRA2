@@ -17,7 +17,7 @@ def window_stats(runs, label):
     out = {k: [] for k in ("trough", "rec300", "w1_10", "w11_30", "w31_100", "peak_year", "town_pre", "town_post",
                            "serv_pre", "serv_post", "servf_post", "ale_pre", "ale_post", "tithe", "tax",
                            "marr_pre", "marr_post", "spoil", "export", "import", "arable_pre",
-                           "arable_post", "dairy_post", "celib_pre", "ys_late")}
+                           "arable_post", "dairy_post", "celib_pre", "ys_late", "dues_share", "landless_pre")}
     for r in runs:
         pl = np.asarray(r["plague"])
         fp = np.flatnonzero(pl > 0)
@@ -49,7 +49,8 @@ def window_stats(runs, label):
         for k_out, k_in, a, b in (("spoil", "spoil_share", 0, None), ("export", "export_share", 0, None),
                                   ("import", "import_share", 0, None), ("arable_pre", "arable_share", t - 30, t),
                                   ("arable_post", "arable_share", t + 1, t + 101), ("dairy_post", "dairy_share", t + 1, t + 101),
-                                  ("celib_pre", "celib_share", t - 30, t), ("ys_late", "yield_seed", 300, None)):
+                                  ("celib_pre", "celib_share", t - 30, t), ("ys_late", "yield_seed", 300, None),
+                                  ("dues_share", "dues_share", 0, None), ("landless_pre", "landless_share", t - 30, t)):
             if k_in in r:
                 out[k_out].append(np.nanmean(np.asarray(r[k_in], float)[a:b]))
         ma = np.asarray(r["marr_age"], float)

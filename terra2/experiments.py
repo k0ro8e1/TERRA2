@@ -21,7 +21,7 @@ KEEP = ("pop", "mkt_land", "wage_share", "rent_wage", "kappa_mean", "holdings_lt
         "pg_nom", "wage_nom", "P_level", "flights", "bindings", "conversions", "exits", "withholds", "comp_share",
         "yield_seed", "marr_age", "niche_avail", "celib_share", "wage_basket", "tithe_share", "tax_share", "ale_pc", "servant_share", "servant_f_share", "pop_town",
         "mig_to_town", "mig_from_town", "town_income_gap",
-        "spoil_share", "export_share", "import_share", "arable_share", "dairy_share")
+        "spoil_share", "export_share", "import_share", "arable_share", "dairy_share", "dues_share")
 
 
 # ------------------------------------------------------------------ prior draws
